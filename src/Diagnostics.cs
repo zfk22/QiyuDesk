@@ -129,6 +129,206 @@ partial class Qiyu
         Save();
         Check("gesture enabled after save", ReadConfig(file).doubleBlank);
     }
+    void FeedbackChecks()
+    {
+        Ready();
+        Pump(75);
+        var card = body.Children.OfType<GlassBorder>().First();
+        var cells = ((DockPanel)card.Child).Children.OfType<UniformGrid>().First();
+        var tile = cells.Children.OfType<ActionTile>().First();
+        var allPins = ((StackPanel)dock.Child).Children.OfType<ActionTile>().ToArray();
+        var pin = allPins.FirstOrDefault(x => x.Entry != null);
+        Check("dock folder has feedback", allPins.Last().quick && allPins.Last().Artwork != null);
+        Check("dock pins have full hit height", allPins.All(z => z.quick && z.ActualHeight >= 38));
+        BeginTilePress(tile);
+        Pump(98);
+        Check("press scale and highlight",
+              tile.pressed && (!SystemParameters.ClientAreaAnimation || GetScale(tile.Artwork).ScaleX < .97));
+        EndTilePress(tile, true, true);
+        Pump(105);
+        Check("single selection without launch", tile.selected && tile.Flash == 0 && !tile.pressed);
+        SnapshotOnColor("selection");
+        ClearSelection();
+        BeginTilePress(tile);
+        EndTilePress(tile, false, false);
+        Pump(135);
+        Check("drag cancel resets selection", !tile.selected && !tile.pressed && tile.Flash == 0);
+        ShowLaunch(tile.Entry, tile);
+        Pump(100);
+        Check("launch highlight and text",
+              tile.Flash > .65 && ((launchingText != null && launchingText.IsVisible &&
+                                    launchingText.Text.Contains(tile.Entry.Display) &&
+                                    toast.Visibility == Visibility.Collapsed) ||
+                                   (launchingText == null && toast.IsVisible &&
+                                    ((TextBlock)toast.Child).Text.Contains(tile.Entry.Display))));
+        SnapshotOnColor("launch");
+        if (pin != null)
+        {
+            BeginTilePress(pin);
+            Pump(100);
+            Check("dock compresses on press",
+                  pin.pressed && (!SystemParameters.ClientAreaAnimation || GetScale(pin.Artwork).ScaleX < .91));
+            SnapshotOnColor("dockdown");
+            EndTilePress(pin, true, false);
+            ShowLaunch(pin.Entry, pin);
+            Pump(112);
+            Check("dock rebounds with launch marker",
+                  !pin.pressed && !pin.selected && pin.Flash > .5 &&
+                      (!SystemParameters.ClientAreaAnimation || pin.lift.Y < -.15));
+            SnapshotOnColor("dockup");
+            Pump(1500);
+            Status();
+            Check("dock marker clears", pin.Flash < .01 && !launching &&
+                                            toast.Visibility == Visibility.Collapsed &&
+                                            Math.Abs(pin.lift.Y) < .1);
+        }
+        Tell("已归入分区");
+        Check("normal message survives earlier fade",
+              toast.Opacity > .98 && toast.Visibility == Visibility.Visible);
+        expiry = DateTime.MinValue;
+        Status();
+        var now = DateTime.UtcNow;
+        Check("suppress duplicate launches, keep other items",
+              CanLaunch("test-a", now) && !CanLaunch("TEST-A", now.AddMilliseconds(180)) &&
+                  CanLaunch("test-b", now.AddMilliseconds(190)) && CanLaunch("test-b", now.AddMilliseconds(905)));
+        Check("single and double click routes", ShouldLaunch(true, 1) && !ShouldLaunch(true, 2) &&
+                                                    !ShouldLaunch(false, 1) && ShouldLaunch(false, 2));
+        cfg.single = true;
+        Check("single click option filters second click", ShouldLaunch(false, 1) && !ShouldLaunch(false, 2));
+        cfg.single = false;
+    }
+    [DllImport("user32.dll", EntryPoint = "SetWindowPos")]
+    static extern bool PlaceFixture(IntPtr w, IntPtr after, int x, int y, int width, int height, uint flags);
+    void LayerChecks()
+    {
+#if !QA_ISOLATED
+        var list = Desk.List();
+        if (list == IntPtr.Zero)
+        {
+            results.Add("SKIP Explorer unavailable");
+            return;
+        }
+        var fixture = new Window { Left = -21000,
+                                   Top = -20000,
+                                   Width = 280,
+                                   Height = 390,
+                                   ShowInTaskbar = false,
+                                   ShowActivated = false,
+                                   ResizeMode = ResizeMode.NoResize,
+                                   WindowStyle = WindowStyle.None };
+        const uint flags = 0x0213;
+        var oldForeground = Desk.GetForegroundWindow();
+        try
+        {
+            fixture.Show();
+            IntPtr login = new WindowInteropHelper(fixture).Handle;
+            watched = list;
+            activeDesk = true;
+            requestedFront = true;
+            Check("offscreen window simulates covered login",
+                  PlaceFixture(hwnd, IntPtr.Zero, 0, 0, 0, 0, flags) && Desk.Ahead(hwnd, login));
+            HandOff(delegate { Check("panel yields before shell launch", Desk.Ahead(login, hwnd)); });
+            Check("panel stays below after handoff",
+                  Desk.Ahead(login, hwnd) && !requestedFront && !Desk.IsTopmost(hwnd));
+            Check("place simulated delayed popup",
+                  PlaceFixture(login, hwnd, 0, 0, 0, 0, flags) && Desk.Ahead(hwnd, login));
+            Pump(265);
+            Check("delayed login restored above panel",
+                  Desk.Ahead(login, hwnd) && Desk.IsAtDesktop(hwnd, list, FrostHandle));
+            StopLaunchWatch();
+            for (int i = 0; i < 25; i++)
+            {
+                PlaceFixture(hwnd, IntPtr.Zero, 0, 0, 0, 0, flags);
+                if (!Desk.Ahead(login, hwnd))
+                    throw new InvalidOperationException("unsolicited raise " + i);
+            }
+            Check("25 unsolicited raises blocked", Desk.Ahead(login, hwnd));
+            fixture.Hide();
+            Pump(30);
+            fixture.Show();
+            PlaceFixture(login, hwnd, 0, 0, 0, 0, flags);
+            Check("reuse popup under panel", Desk.Ahead(hwnd, login));
+            MonitorLayer();
+            Check("reused and late popup above panel", Desk.Ahead(login, hwnd));
+            ToggleBlank();
+            Check("glass hides with panel", gestureHidden && !IsVisible && (frost == null || !frost.Visible));
+            ToggleBlank();
+            Pump(95);
+            Check("reopen below application", IsVisible && !gestureHidden && Desk.Ahead(login, hwnd) &&
+                                                  Desk.IsAtDesktop(hwnd, list, FrostHandle));
+            Check("explicit request can show panel", RaiseForTest(login));
+            HandOff(delegate {});
+            Pump(50);
+            Check("resume normal stacking after explicit summon",
+                  Desk.Ahead(login, hwnd) && !Desk.IsTopmost(hwnd));
+            Check("fixture did not take focus",
+                  Desk.GetForegroundWindow() != login && Desk.GetForegroundWindow() != hwnd);
+            results.Add("Foreground unchanged during checks " + (oldForeground == Desk.GetForegroundWindow()));
+        }
+        finally
+        {
+            activeDesk = false;
+            watched = IntPtr.Zero;
+            requestedFront = false;
+            StopLaunchWatch();
+            fixture.Close();
+        }
+#endif
+    }
+    bool RaiseForTest(IntPtr target)
+    {
+        requestedFront = true;
+        return PlaceFixture(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0213) && Desk.Ahead(hwnd, target);
+    }
+    void FrostChecks()
+    {
+#if !QA_ISOLATED
+        Pump(140);
+        if (!FrostLayer.Available())
+        {
+            results.Add("SKIP Windows transparency unavailable");
+            return;
+        }
+        Check("rounded backdrop behind panel",
+              frost != null && frost.Under(hwnd) && !Desk.IsTopmost(frost.Handle));
+        results.Add("Rounded masks " + frost.Count);
+        Check("six sections and dock masks", frost.Count >= 9);
+        IntPtr layer = frost.Handle;
+        SetMist(0);
+        Pump(30);
+        Check("zero frost disables native layer", !frost.Visible);
+        SetMist(85);
+        Pump(95);
+        Check("restoring frost reuses layer", frost.Visible && frost.Under(hwnd) && frost.Handle == layer);
+        cfg.compact = true;
+        LayoutBoard();
+        Pump(100);
+        Check("compact view masks follow layout", frost.Count >= 9 && frost.Under(hwnd));
+        cfg.compact = false;
+        FocusMode(true);
+        Pump(96);
+        Check("focus view only masks button", frost.Count == 1);
+        FocusMode(false);
+        Pump(96);
+        Check("restore all masks", frost.Count >= 9 && frost.Handle == layer);
+        Settings();
+        Pump(100);
+        Check("mist slider arranged",
+              mistSlider != null && mistSlider.ActualWidth > 150 && mistSlider.Value == 85);
+        int a = cfg.opacity;
+        for (int i = 0; i < 500; i++)
+            SetFromPoint(mistSlider, 11 + (mistSlider.ActualWidth - 22) * (i % 101) / 100.0);
+        SetFromPoint(mistSlider, 11 + (mistSlider.ActualWidth - 22) * .64);
+        FlushChanges();
+        Check("mist slider saves independently",
+              cfg.frost == 64 && cfg.opacity == a && ReadConfig(file).frost == 64 && mistText.Text == "64%");
+        SetMist(92);
+        FlushChanges();
+        FocusMode(false);
+        Pump(80);
+        Check("after scrubbing one layer remains", frost.Under(hwnd) && frost.Handle == layer);
+#endif
+    }
     void RunTests()
     {
         Dispatcher.BeginInvoke(
@@ -148,6 +348,9 @@ partial class Qiyu
                     Check("code shortcut",
                           Codex == null || codexButton != null && cache.ContainsKey(IconKey(Codex)));
                     GestureChecks();
+                    FeedbackChecks();
+                    FrostChecks();
+                    LayerChecks();
                     Settings();
                     Shot("settings");
                     FocusMode(false);

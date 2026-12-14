@@ -175,6 +175,9 @@ partial class Qiyu
     DropShadowEffect shadow;
 
     Border toast;
+    TextBlock launchingText;
+    StackPanel footerText;
+    bool launching;
     string[] rich = { "#925008", "#145994", "#047565", "#5946A2", "#A23556", "#3E711D" };
     readonly Dictionary<string, Brush> brushes = new Dictionary<string, Brush>();
     Brush B(string hex)
@@ -217,7 +220,8 @@ partial class Qiyu
     void Tint()
     {
         surface.Set(cfg.opacity / 100.0);
-        toolsSkin.Set(Math.Max(.76, cfg.opacity / 100.0));
+        toolsSkin.Set(Math.Max(cfg.frost > 0 ? .65 : .76, cfg.opacity / 100.0));
+        SetFrostStrength();
     }
     Brush GroupColor(int id)
     {
@@ -277,21 +281,25 @@ partial class Qiyu
             if (e.ChangedButton != MouseButton.Left)
                 return;
             down = true;
+            ButtonFeedback(b, true, false);
             b.CaptureMouse();
             e.Handled = true;
         };
         b.MouseLeftButtonUp += (s, e) =>
         {
-            bool ok = down && b.IsMouseOver;
+            bool ok = down && new Rect(b.RenderSize).Contains(e.GetPosition(b));
             down = false;
             if (b.IsMouseCaptured)
                 b.ReleaseMouseCapture();
             e.Handled = true;
+            ButtonFeedback(b, false, ok);
             if (ok)
                 action();
         };
         b.LostMouseCapture += delegate
         {
+            if (down)
+                ButtonFeedback(b, false, false);
             down = false;
         };
         b.Focusable = true;
@@ -300,6 +308,7 @@ partial class Qiyu
             if (e.Key == Key.Enter || e.Key == Key.Space)
             {
                 e.Handled = true;
+                ButtonFeedback(b, false, true);
                 action();
             }
         };
@@ -378,9 +387,22 @@ partial class Qiyu
         string str = (activeDesk ? "桌面模式" : "预览模式") + "   ·   " + items.Count + " 项";
         if (status.Text != str)
             status.Text = str;
+        bool fresh = DateTime.Now < expiry;
+        if (!fresh)
+            launching = false;
+        bool inFooter = launching && launchingText != null;
+        if (launchingText != null)
+        {
+            footerText.Visibility = inFooter ? Visibility.Hidden : Visibility.Visible;
+            launchingText.Visibility = inFooter ? Visibility.Visible : Visibility.Collapsed;
+            if (inFooter)
+                launchingText.Text = notice;
+        }
         if (toast != null)
         {
-            toast.Visibility = DateTime.Now < expiry ? Visibility.Visible : Visibility.Collapsed;
+            toast.Visibility = fresh && !inFooter ? Visibility.Visible : Visibility.Collapsed;
+            if (toast.Visibility == Visibility.Collapsed && toast.HasAnimatedProperties)
+                toast.BeginAnimation(OpacityProperty, null);
             ((TextBlock)toast.Child).Text = notice;
         }
     }
@@ -442,18 +464,24 @@ partial class Qiyu
     Border codexButton;
     void LayoutBoard()
     {
+        QueueFrost();
+        ClearSelection();
         Palette();
         root.Children.Clear();
         root.RowDefinitions.Clear();
         root.Background = null;
         dock = null;
         toast = null;
+        launchingText = null;
+        footerText = null;
         clock = null;
         date = null;
         status = null;
         search = null;
         codexButton = null;
-        quickSlider = settingSlider = null;
+        quickSlider = settingSlider = mistSlider = null;
+        mistText = null;
+        samplePattern = null;
         quickText = settingText = null;
         sample = null;
         double margin = Width >= 1250 ? Width * .032 : Math.Max(5, Width * .017);
@@ -503,7 +531,7 @@ partial class Qiyu
             badge.ToolTip = "打开 Codex";
             AutomationProperties.SetName(badge, "打开 Codex");
             badge.glow = true;
-            Tap(badge, delegate { Open(codex); });
+            Tap(badge, delegate { Open(codex, badge); });
             badge.MouseRightButtonUp += (s, e) =>
             {
                 e.Handled = true;
@@ -628,7 +656,15 @@ partial class Qiyu
                           (cfg.doubleBlank && mouseReady ? "     ·     双击空白处隐藏或唤出     ·     F6   布局"
                                                          : "     ·     F6   布局     ·     F8   留白"),
                       11.5, muted));
-            var cf = Chrome(foot, 0, 13);
+            footerText = foot;
+            var footer = new Grid();
+            Put(footer, foot, 0);
+            launchingText = T("", 12, accent, true);
+            launchingText.Visibility = Visibility.Collapsed;
+            launchingText.HorizontalAlignment = HorizontalAlignment.Center;
+            launchingText.MaxWidth = Math.Min(Width * .46, 360);
+            Put(footer, launchingText, 0);
+            var cf = Chrome(footer, 0, 13);
             cf.Padding = new Thickness(14, 0, 14, 0);
             cf.HorizontalAlignment = HorizontalAlignment.Center;
             Put(root, cf, 3);

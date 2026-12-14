@@ -62,6 +62,18 @@ function Test-Visible($surface){return [QyTestHost]::IsWindowVisible($surface.Ha
 $surf1=New-TestSurface
 $surf2=$null
 try{
+ [IO.File]::WriteAllText($map,'0')
+ [IO.File]::WriteAllText($stateFile,'0|0|0')
+ $current=Start-Process -FilePath $exe -ArgumentList '--startup' -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
+ Require-State 'login before Explorer waits hidden' { $h=[IntPtr][long](Read-TestState)[0];$h -ne [IntPtr]::Zero -and ![QyTestHost]::IsWindowVisible($h) -and !$current.HasExited }
+ [IO.File]::WriteAllText($map,$surf1.Handle.ToInt64().ToString())
+ Require-State 'late desktop connects and reveals panel without manual action' { $h=[IntPtr][long](Read-TestState)[0];$h -ne [IntPtr]::Zero -and [QyTestHost]::IsWindowVisible($h) -and !(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0 } 14000
+ $extra=Start-Process -FilePath $exe -ArgumentList '--startup' -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
+ Require-State 'duplicate login instance exits' {$extra.HasExited -and $extra.ExitCode -eq 0}
+ Invoke-TestPump 650
+ Require-State 'duplicate login does not pop up existing panel' {!(Test-Path (Join-Path $qa 'awake.txt'))}
+ Exit-TestProcess
+ Require-State 'login shutdown restores icon layer' {Test-Visible $surf1}
  Start-TestProcess
  Require-State 'icon layer hidden' {!(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0}
  $second=Start-Process -FilePath $exe -WorkingDirectory $testDir -WindowStyle Hidden -PassThru

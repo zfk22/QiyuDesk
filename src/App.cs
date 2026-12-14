@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.4.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -42,7 +42,7 @@ public class Config
     public List<Rule> rules = new List<Rule>();
     public bool compact = true, showCodex = true, doubleBlank = true;
     public bool autoDesk, light, single, initialized;
-    public int opacity = 86;
+    public int opacity = 86, frost = 92;
 }
 partial class Qiyu : Window
 {
@@ -118,7 +118,8 @@ partial class Qiyu : Window
             wake = new EventWaitHandle(false, EventResetMode.AutoReset, session, out created);
             if (!created)
             {
-                wake.Set();
+                if (!args.Contains("--startup"))
+                    wake.Set();
                 return;
             }
             var app = new Application();
@@ -166,7 +167,7 @@ partial class Qiyu : Window
     IntPtr hwnd;
     volatile bool dirty;
     volatile bool closing;
-    bool hot, focus, activeDesk, started, setup, locked;
+    bool hot, focus, activeDesk, started, setup, locked, waitingForShell;
     string detail = "", query = "", notice = "";
     DateTime expiry, skip;
     int board;
@@ -282,6 +283,9 @@ partial class Qiyu : Window
 
     void Tell(string s)
     {
+        launching = false;
+        if (toast != null)
+            toast.BeginAnimation(OpacityProperty, null);
         notice = s;
         expiry = DateTime.Now.AddSeconds(4);
         Status();
@@ -400,30 +404,45 @@ partial class Qiyu : Window
                 return;
             }
             if (startup && !activeDesk)
+            {
                 HidePanel();
+                waitingForShell = cfg.autoDesk;
+            }
             else if (Itop() && !startup)
                 Welcome();
 #if QA_ISOLATED
             tray.Visible = false;
 #endif
             if (activeDesk)
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate {
-                                           if (!closing && activeDesk && !IsActive)
-                                               Desk.OnDesktop(hwnd, watched);
-                                       }));
+                QueueSettle();
             timer.Interval = TimeSpan.FromMilliseconds(400);
             timer.Tick += Tick;
             timer.Start();
         };
-        Deactivated += delegate
+        IsVisibleChanged += delegate
         {
-            if (activeDesk && !closing && !locked && IsVisible)
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate {
-                                           if (!closing && activeDesk && !IsActive && IsVisible && !locked)
-                                               Desk.OnDesktop(hwnd, watched);
-                                       }));
+            QueueFrost();
         };
+        StateChanged += delegate
+        {
+            QueueFrost();
+            QueueSettle();
+        };
+        SizeChanged += delegate
+        {
+            QueueFrost();
+        };
+        LocationChanged += delegate
+        {
+            QueueFrost();
+        };
+        Activated += OnPanelActivated;
+        Deactivated += OnPanelDeactivated;
         PreviewKeyDown += Keys;
+        PreviewMouseDown += delegate
+        {
+            ClearSelection();
+        };
         PreviewMouseDown += PanelDown;
         PreviewMouseUp += PanelUp;
         PreviewMouseMove += PanelMove;
@@ -434,6 +453,8 @@ partial class Qiyu : Window
         Closing += delegate
         {
             closing = true;
+            RemoveFrost();
+            StopLaunchWatch();
             ConfigureGesture();
             FlushChanges();
             StopIcons();
@@ -474,6 +495,10 @@ partial class Qiyu : Window
     }
     IntPtr Hook(IntPtr w, int msg, IntPtr a, IntPtr b, ref bool handled)
     {
+        if (msg == 0x0046 || msg == 0x0047)
+            KeepWindowPosition(msg, b);
+        if (msg == 0x031E || msg == 0x007E || msg == 0x0320)
+            Dispatcher.BeginInvoke(new Action(FrostChanged));
         if (msg == 0xFF && mouseReady)
             ReadDesktopClick(b);
         if (msg == 0x1A && mouseReady)
@@ -499,6 +524,7 @@ partial class Qiyu : Window
 
     void Release()
     {
+        waitingForShell = false;
         StopGuard();
         cfg.autoDesk = false;
         Save();
@@ -506,6 +532,9 @@ partial class Qiyu : Window
     }
     void HidePanel()
     {
+        waitingForShell = false;
+        requestedFront = false;
+        StopLaunchWatch();
         panelClicks.Reset();
         wallpaperClicks.Reset();
         if (preview)
@@ -522,10 +551,14 @@ partial class Qiyu : Window
     }
     void Reveal()
     {
+        waitingForShell = false;
+        StopLaunchWatch();
+        requestedFront = activeDesk;
         ClearGestureState();
         WindowState = WindowState.Normal;
         Show();
-        Activate();
+        if (!Activate())
+            requestedFront = false;
         FocusMode(false);
     }
     void SwitchView()
@@ -596,6 +629,8 @@ partial class Qiyu : Window
     Border dock;
     void Draw()
     {
+        QueueFrost();
+        ClearSelection();
         if (focus)
             return;
         if (dock != null)
@@ -693,7 +728,7 @@ partial class Qiyu : Window
                 bar.Children.Add(Tile(i, true));
         }
         bar.Children.Add(VRule());
-        bar.Children.Add(Btn("\uE838", delegate { Explore(roots[0], false); }, "打开桌面文件夹", true));
+        bar.Children.Add(DockFolder());
         dock = Chrome(bar, 5, 19);
         dock.Margin = new Thickness(0, 5, 0, 5);
         dock.HorizontalAlignment = HorizontalAlignment.Center;
@@ -755,21 +790,41 @@ partial class Qiyu : Window
         Draw();
         Tell("已归入「" + i.group + "」 · 文件位置未改变");
     }
-    void Open(Item i)
+    void Open(Item i, Border source = null)
     {
-        try
+        if (!CanLaunch(i.path, DateTime.UtcNow))
+            return;
+        if (activeDesk)
         {
-            Process.Start(new ProcessStartInfo(i.path) { UseShellExecute = true,
-                                                         WorkingDirectory = Path.GetDirectoryName(i.path) });
-            if (!activeDesk)
-                HidePanel();
-            else if (cfg.compact)
-                FocusMode(false);
+            requestedFront = false;
+            SettlePanel();
         }
-        catch (Exception e)
-        {
-            MessageBox.Show(this, e.Message, "无法打开 " + i.Display);
-        }
+        if (activeDesk && cfg.compact && detail != "")
+            FocusMode(false);
+        ShowLaunch(i, source);
+        // Let the press and launch indication reach the compositor before ShellExecute.
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Background, new Action(delegate {
+                if (closing)
+                    return;
+                try
+                {
+                    HandOff(delegate {
+                        RunShell(new ProcessStartInfo(
+                            i.path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(i.path) });
+                    });
+                    if (!activeDesk)
+                        HidePanel();
+                }
+                catch (Exception e)
+                {
+                    recentOpen = "";
+                    launching = false;
+                    expiry = DateTime.MinValue;
+                    Status();
+                    MessageBox.Show(this, e.Message, "无法打开 " + i.Display);
+                }
+            }));
     }
     void Menu(Item i, Border b)
     {
@@ -783,7 +838,7 @@ partial class Qiyu : Window
             };
             parent.Items.Add(mi);
         };
-        add(m, "打开", delegate { Open(i); });
+        add(m, "打开", delegate { Open(i, b); });
         bool pin = cfg.pins.Contains(i.path, StringComparer.OrdinalIgnoreCase);
         add(m, pin ? "取消固定" : "固定到常用栏", delegate { Pin(i, !pin); });
         var sub = new MenuItem { Header = "归入分区" };
@@ -808,6 +863,10 @@ partial class Qiyu : Window
         m.IsOpen = true;
     }
 
+    bool ShouldLaunch(bool small, int count)
+    {
+        return (small || cfg.single) ? count == 1 : count == 2;
+    }
     Border Tile(Item i, bool small, bool wide = false)
     {
         var a = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -830,10 +889,15 @@ partial class Qiyu : Window
             }
             a.Children.Add(label);
         }
-        var b = new Border { Child = a, CornerRadius = new CornerRadius(12), Background = Brushes.Transparent,
-                             Cursor = Cursors.Hand,
-                             ToolTip = i.name + "\n" + i.group + "  ·  " + i.time.ToString("yyyy/MM/dd") + "\n" +
-                                       i.path };
+        var b = new ActionTile { Entry = i,
+                                 Artwork = (FrameworkElement)a.Children[0],
+                                 activeColor = accent,
+                                 Child = a,
+                                 CornerRadius = new CornerRadius(12),
+                                 Background = Brushes.Transparent,
+                                 Cursor = Cursors.Hand,
+                                 ToolTip = i.name + "\n" + i.group + "  ·  " + i.time.ToString("yyyy/MM/dd") +
+                                           "\n" + i.path };
         if (!wide && !small)
         {
             // Keep the space between file tiles free for the desktop gesture.
@@ -857,6 +921,9 @@ partial class Qiyu : Window
         if (small)
         {
             b.Width = Width < 970 ? 39 : Width < 1100 ? 44 : 50;
+            b.Height = Height < 680 ? 39 : 50;
+            b.PrepareQuick();
+            QuickHover(b);
             b.AllowDrop = true;
             b.Drop += (s, e) =>
             {
@@ -881,15 +948,20 @@ partial class Qiyu : Window
                 Draw();
             };
         }
-        ToolTipService.SetInitialShowDelay(b, 320);
-        b.MouseEnter += delegate
+        ToolTipService.SetInitialShowDelay(b, small ? 430 : 320);
+        if (small)
+            b.ToolTip = i.Display;
+        else
         {
-            b.Background = hover;
-        };
-        b.MouseLeave += delegate
-        {
-            b.Background = Brushes.Transparent;
-        };
+            b.MouseEnter += delegate
+            {
+                b.Background = hover;
+            };
+            b.MouseLeave += delegate
+            {
+                b.Background = Brushes.Transparent;
+            };
+        }
         b.MouseRightButtonUp += (s, e) =>
         {
             e.Handled = true;
@@ -901,6 +973,7 @@ partial class Qiyu : Window
         b.MouseLeftButtonDown += (s, e) =>
         {
             p = e.GetPosition(this);
+            BeginTilePress(b);
             down = true;
             count = e.ClickCount;
             b.CaptureMouse();
@@ -911,6 +984,7 @@ partial class Qiyu : Window
             if (down && e.LeftButton == MouseButtonState.Pressed && (p - e.GetPosition(this)).Length > 7)
             {
                 down = false;
+                EndTilePress(b, false, false);
                 b.ReleaseMouseCapture();
                 locked = true;
                 try
@@ -931,15 +1005,19 @@ partial class Qiyu : Window
         };
         b.LostMouseCapture += delegate
         {
+            if (down)
+                EndTilePress(b, false, false);
             down = false;
         };
         b.MouseLeftButtonUp += (s, e) =>
         {
-            bool ok = down && b.IsMouseOver;
+            bool ok = down && new Rect(b.RenderSize).Contains(e.GetPosition(b));
             down = false;
-            b.ReleaseMouseCapture();
-            if (ok && ((small || cfg.single) ? count == 1 : count == 2))
-                Open(i);
+            if (b.IsMouseCaptured)
+                b.ReleaseMouseCapture();
+            EndTilePress(b, ok, !small && !cfg.single);
+            if (ok && ShouldLaunch(small, count))
+                Open(i, b);
             e.Handled = true;
         };
         return b;

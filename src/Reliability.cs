@@ -55,6 +55,7 @@ partial class Qiyu
             if (value == null)
                 throw new InvalidDataException("空配置");
             value.opacity = Math.Max(0, Math.Min(100, value.opacity));
+            value.frost = Math.Max(0, Math.Min(100, value.frost));
             value.custom = (value.custom ?? new List<string>())
                                .Where(x => !string.IsNullOrWhiteSpace(x) && !basics.Contains(x))
                                .Distinct()
@@ -169,7 +170,10 @@ partial class Qiyu
     {
         try
         {
-            Process.Start("explorer.exe", (select ? "/select," : "") + "\"" + path + "\"");
+            HandOff(delegate {
+                RunShell(new ProcessStartInfo("explorer.exe", (select ? "/select," : "") + "\"" + path +
+                                                                  "\"") { UseShellExecute = true });
+            });
         }
         catch (Exception e)
         {
@@ -461,22 +465,36 @@ partial class Qiyu
         PollDesktopFiles();
         UpdateTime();
         Status();
+        MonitorLayer();
         if (checkStart && DateTime.UtcNow > startTime.AddSeconds(5))
         {
             checkStart = false;
             try
             {
                 File.WriteAllLines(Path.Combine(dir, "last-start.txt"), new[] {
-                    "Version " + typeof(Qiyu).Assembly.GetName().Version, "Desktop " + activeDesk,
+                    "Version " + typeof(Qiyu).Assembly.GetName().Version,
+                    "Desktop " + activeDesk,
                     "Icons hidden " + (watched != IntPtr.Zero && !Desk.IsWindowVisible(watched)),
-                    "Guard " + (helper != null && !helper.HasExited), "Panel " + Desk.IsWindowVisible(hwnd),
+                    "Guard " + (helper != null && !helper.HasExited),
+                    "Panel " + Desk.IsWindowVisible(hwnd),
                     "Above shell " + Desk.AboveDesktop(hwnd, watched),
+                    "Below application windows " + Desk.IsAtDesktop(hwnd, watched, FrostHandle),
+                    "Frost visible " + (frost != null && frost.Visible),
+                    "Frost aligned " + (frost != null && frost.Under(hwnd)),
+                    "Frost count " + (frost == null ? 0 : frost.Count),
+                    "Frost strength " + cfg.frost,
+                    "Startup " + Startup(),
+                    "Panel topmost " + Desk.IsTopmost(hwnd),
                     "Codex visible " + (codexButton != null && codexButton.IsVisible && Codex != null &&
                                         cache.ContainsKey(IconKey(Codex))),
-                    "Items " + items.Count, "Pins " + cfg.pins.Count, "Saved opacity " + cfg.opacity,
+                    "Items " + items.Count,
+                    "Pins " + cfg.pins.Count,
+                    "Saved opacity " + cfg.opacity,
                     "Slider transparency " + (quickSlider == null ? "hidden" : quickSlider.Value.ToString()),
-                    "Pending icons " + waiting.Count, "Blank gesture " + mouseReady,
-                    "Double click time " + wallpaperClicks.Interval, "Gesture hidden " + gestureHidden,
+                    "Pending icons " + waiting.Count,
+                    "Blank gesture " + mouseReady,
+                    "Double click time " + wallpaperClicks.Interval,
+                    "Gesture hidden " + gestureHidden,
                     "Shell targets recognized " + BlankDesktop.CheckDesktopTarget(watched)
                 });
             }
@@ -551,13 +569,15 @@ partial class Qiyu
                 WindowState = WindowState.Normal;
             if (!IsVisible)
                 Show();
-            Desk.OnDesktop(hwnd, watched);
+            SettlePanel();
             // Do not steal focus from other work when the desktop comes back.
         }
         onDesktop = home || f == hwnd;
     }
     void StopGuard()
     {
+        StopLaunchWatch();
+        requestedFront = false;
         if (stop != null)
         {
             stop.Set();
@@ -623,6 +643,17 @@ partial class Qiyu
         }
         activeDesk = true;
         ConfigureGesture();
+        if (waitingForShell)
+        {
+            waitingForShell = false;
+            ClearGestureState();
+            ShowActivated = false;
+            if (!IsVisible)
+                Show();
+            SettlePanel();
+            Status();
+        }
+        QueueSettle();
         if (!cfg.autoDesk)
         {
             cfg.autoDesk = true;

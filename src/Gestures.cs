@@ -319,6 +319,8 @@ partial class Qiyu
     }
     void ToggleBlank()
     {
+        requestedFront = false;
+        StopLaunchWatch();
         panelClicks.Reset();
         wallpaperClicks.Reset();
         if (!IsVisible || gestureHidden || WindowState == WindowState.Minimized || focus)
@@ -333,7 +335,7 @@ partial class Qiyu
                 Show();
             ShowActivated = activate;
             if (activeDesk)
-                Desk.OnDesktop(hwnd, watched);
+                SettlePanel();
             if (preview)
                 Activate();
             onDesktop = true;

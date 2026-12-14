@@ -2,17 +2,17 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**[下载 v1.3.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.3.0/QiyuDesk-1.3.0-Windows-x64.zip)**　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**[下载 v1.4.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/QiyuDesk-1.4.0-Windows-x64.zip)**　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
-> 这是 v1.3.0 的源码快照。[查看最新发布](https://github.com/zfk22/QiyuDesk/releases/latest)。
+> 这是 v1.4.0 的源码快照。[查看最新发布](https://github.com/zfk22/QiyuDesk/releases/latest)。
 
 ## 第一次使用
 
-1. 下载 [`QiyuDesk-1.3.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.3.0/QiyuDesk-1.3.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
+1. 下载 [`QiyuDesk-1.4.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/QiyuDesk-1.4.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
 2. 双击 `栖屿桌面.exe`，普通用户权限即可。新配置会先进入预览，可能同时看到两层图标。
 3. 点击右上角齿轮，开启「桌面模式」。栖屿会临时隐藏 Windows 原生图标，退出后恢复。请先退出其他桌面整理工具，Wallpaper Engine 可以继续运行。
 
-开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.3.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.3.0/SHA256SUMS.txt)中同名文件的摘要比对。
+开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.4.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/SHA256SUMS.txt)中同名文件的摘要比对。
 
 想单独试用时，在解压目录打开 PowerShell，运行 `.\栖屿桌面.exe --preview`。此模式使用临时配置，仍会读取桌面项目以显示预览。
 
@@ -25,7 +25,7 @@
 | 切换紧凑和分区布局 | `F6` |
 | 进入或退出留白模式 | `F8` |
 | 搜索 / 刷新图标 | `Ctrl + F` / `F5` |
-| 调整透明度 | 拖动右上角滑杆 |
+| 调整透明度 | 拖动右上角滑杆，在设置中另调背景雾化 |
 
 ## 升级和退出
 
@@ -43,16 +43,17 @@ Set-Location .\src
 .\Qiyu.exe --preview
 ```
 
-构建脚本使用系统自带的 .NET Framework C# 编译器和 WPF。模块和测试参数见[编译说明](src/编译说明.txt)。
+构建脚本使用系统自带的 .NET Framework C# 编译器和 WPF。请保留 Windows 系统元数据组件（WinMetadata）。模块和测试参数见[编译说明](src/编译说明.txt)。
 
 请在独立的可写目录中运行测试。测试输出可能含有本机桌面文件名，请勿公开上传。
 
 ## 本版变更
 
-**[v1.3.0 · 双击空白处隐藏与唤出](https://github.com/zfk22/QiyuDesk/releases/tag/v1.3.0)**
+**[v1.4.0 · 窗口层级、点击反馈与毛玻璃](https://github.com/zfk22/QiyuDesk/releases/tag/v1.4.0)**
 
-- 在桌面模式下双击壁纸、分区之间的空隙或图标间的空白处，隐藏或恢复整个面板。
-- 沿用系统双击速度，区分单击、拖动和控件点击。再次显示时保留原布局与页码。
+- 打开程序时栖屿回到桌面层，避免覆盖应用窗口和稍后出现的登录框。
+- 为分区、常用栏及其文件夹入口加入按压、回弹、启动提示和重复点击保护。
+- 用 Windows 合成接口沿圆角面板显示雾化，设置中可独立调节强度。接口不可用时回退到半透明渐变。
 
 [更新记录](CHANGELOG.md)列出了归档时间、版本差异和原始程序的 SHA-256。项目早期开发使用本地归档，Git 历史按可核验的源码快照顺序重建。
 

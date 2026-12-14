@@ -75,38 +75,76 @@ public class Desk
     static extern IntPtr GetAncestor(IntPtr window, uint relation);
     [DllImport("user32.dll")]
     static extern IntPtr GetWindow(IntPtr window, uint kind);
-    static bool AheadOfShell(IntPtr panel, IntPtr host)
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
+    const uint GW_HWNDNEXT = 2, GW_HWNDPREV = 3;
+    const uint orderFlags = 0x0001 | 0x0002 | 0x0010 | 0x0200;
+    public static bool Ahead(IntPtr first, IntPtr second)
     {
-        bool seen = false;
+        if (first == IntPtr.Zero || second == IntPtr.Zero || first == second)
+            return false;
+        bool seen = false, foundBoth = false;
         EnumWindows(delegate(IntPtr h, IntPtr unused) {
-            if (h == panel)
+            if (h == first)
                 seen = true;
-            return h != host && !seen;
+            if (h == second)
+            {
+                foundBoth = seen;
+                return false;
+            }
+            return true;
         }, IntPtr.Zero);
-        return seen;
+        return foundBoth;
     }
-    public static void OnDesktop(IntPtr panel, IntPtr list)
+    static bool IsInDesktopBand(IntPtr panel, IntPtr host, IntPtr decoration)
+    {
+        if (panel == IntPtr.Zero || host == IntPtr.Zero)
+            return false;
+        // A single native call in the usual case. Invisible helper HWNDs
+        // between us and the desktop do not justify a redraw.
+        var next = GetWindow(panel, GW_HWNDNEXT);
+        for (int n = 0; n < 768 && next != IntPtr.Zero && next != panel; n++)
+        {
+            if (next == host)
+                return true;
+            if (next != decoration && IsWindowVisible(next) && !IsIconic(next))
+                return false;
+            next = GetWindow(next, GW_HWNDNEXT);
+        }
+        return false;
+    }
+    public static bool IsAtDesktop(IntPtr panel, IntPtr list, IntPtr decoration = default(IntPtr))
+    {
+        return list != IntPtr.Zero && IsInDesktopBand(panel, GetAncestor(list, 2), decoration);
+    }
+    public static void OnDesktop(IntPtr panel, IntPtr list, IntPtr decoration = default(IntPtr))
     {
 #if !QA_ISOLATED
-        if (panel == IntPtr.Zero || list == IntPtr.Zero || !IsWindowVisible(panel))
+        if (panel == IntPtr.Zero || list == IntPtr.Zero || !IsWindowVisible(panel) || IsIconic(panel))
             return;
         var host = GetAncestor(list, 2);
-        if (host == IntPtr.Zero || host == panel)
+        if (host == IntPtr.Zero || host == panel || IsInDesktopBand(panel, host, decoration))
             return;
-        // Change only our own z-order, never the shell or the wallpaper.
-        const uint flags = 0x0001 | 0x0002 | 0x0010 | 0x0200 | 0x4000;
-        SetWindowPos(panel, new IntPtr(1), 0, 0, 0, 0, flags);
-        if (!AheadOfShell(panel, host))
-        {
-            var previous = GetWindow(host, 3);
-            if (previous != panel)
-                SetWindowPos(panel, previous, 0, 0, 0, 0, flags);
-        }
+        // HWND_BOTTOM never changes any other window's size, focus or topmost state.
+        SetWindowPos(panel, new IntPtr(1), 0, 0, 0, 0, orderFlags);
+        if (IsInDesktopBand(panel, host, decoration))
+            return;
+        // Some Explorer versions allow normal windows behind WorkerW.
+        // Place our own HWND just before the icon host on those builds.
+        var previous = GetWindow(host, GW_HWNDPREV);
+        if (previous != panel && previous != IntPtr.Zero && !IsTopmost(previous))
+            SetWindowPos(panel, previous, 0, 0, 0, 0, orderFlags);
 #endif
+    }
+    public static bool IsTopmost(IntPtr h)
+    {
+        return (GetWindowLongPtr(h, -20).ToInt64() & 0x8) != 0;
     }
     public static bool AboveDesktop(IntPtr panel, IntPtr list)
     {
-        return list != IntPtr.Zero && AheadOfShell(panel, GetAncestor(list, 2));
+        return list != IntPtr.Zero && Ahead(panel, GetAncestor(list, 2));
     }
     public static void Restore(IntPtr h)
     {

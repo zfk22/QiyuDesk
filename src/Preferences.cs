@@ -21,16 +21,16 @@ using System.Runtime.InteropServices;
 using System.Windows.Automation;
 partial class Qiyu
 {
-    Slider quickSlider, settingSlider;
-    TextBlock quickText, settingText;
+    Slider quickSlider, settingSlider, mistSlider;
+    TextBlock quickText, settingText, mistText;
     GlassBorder sample;
     bool changing;
-    Slider SliderControl(double width)
+    Slider SliderControl(double width, bool isMist = false)
     {
         var s = new Slider { Style = (Style)FindResource("GlassSlider"),
                              Minimum = 0,
                              Maximum = 100,
-                             Value = 100 - cfg.opacity,
+                             Value = isMist ? cfg.frost : 100 - cfg.opacity,
                              SmallChange = 1,
                              LargeChange = 5,
                              TickFrequency = 1,
@@ -40,10 +40,17 @@ partial class Qiyu
                              Foreground = accent,
                              Background = B(cfg.light ? "#35133555" : "#48D9EDF9"),
                              Width = width,
-                             ToolTip = "向右拖动让分区更透明，方向键每次调 1%" };
-        AutomationProperties.SetName(s, "分区透明度");
-        AutomationProperties.SetHelpText(s, "向右更透明，向左更实");
-        s.ValueChanged += (sender, e) => SetTransparency((int)Math.Round(e.NewValue));
+                             ToolTip = isMist ? "向右拖动让框内壁纸更柔和，拉到最左端关闭雾化"
+                                              : "向右拖动让分区更透明，方向键每次调 1%" };
+        AutomationProperties.SetName(s, isMist ? "背景雾化" : "分区透明度");
+        AutomationProperties.SetHelpText(s, isMist ? "向右更柔和，向左更清晰" : "向右更透明，向左更实");
+        s.ValueChanged += (sender, e) =>
+        {
+            if (isMist)
+                SetMist((int)Math.Round(e.NewValue));
+            else
+                SetTransparency((int)Math.Round(e.NewValue));
+        };
         // Dragging from the track and dragging from the thumb use identical coordinates.
         bool held = false;
         s.PreviewMouseLeftButtonDown += (sender, e) =>
@@ -91,6 +98,22 @@ partial class Qiyu
     {
         s.Value = Math.Round(Math.Max(0, Math.Min(1, (x - 11) / Math.Max(1, s.ActualWidth - 22))) * 100);
     }
+    void SetMist(int value)
+    {
+        value = Math.Max(0, Math.Min(100, value));
+        if (cfg.frost == value)
+            return;
+        cfg.frost = value;
+        if (mistText != null)
+            mistText.Text = value + "%";
+        if (mistSlider != null && mistSlider.Value != value)
+            mistSlider.Value = value;
+        if (samplePattern != null)
+            samplePattern.Radius = cfg.frost * .14;
+        Tint();
+        ScheduleSave();
+    }
+    System.Windows.Media.Effects.BlurEffect samplePattern;
     void SetTransparency(int value)
     {
         if (changing)
@@ -169,7 +192,7 @@ partial class Qiyu
         var head = new DockPanel { Margin = new Thickness(2, 0, 0, 15) };
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.3", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.4", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -201,6 +224,18 @@ partial class Qiyu
         Add(scale, T("透明", 11.5, muted), Dock.Right);
         scale.Children.Add(T("实色", 11.5, muted));
         stack.Children.Add(scale);
+        var mistBar = new DockPanel { Margin = new Thickness(4, 0, 5, 0) };
+        mistText = T(cfg.frost + "%", 15, accent, true);
+        Add(mistBar, mistText, Dock.Right);
+        mistBar.Children.Add(T("背景雾化", 15, ink, true));
+        stack.Children.Add(mistBar);
+        mistSlider = SliderControl(double.NaN, true);
+        mistSlider.Margin = new Thickness(1, 4, 1, 0);
+        stack.Children.Add(mistSlider);
+        var mistScale = new DockPanel { Margin = new Thickness(4, 0, 5, 9) };
+        Add(mistScale, T("柔和", 11.5, muted), Dock.Right);
+        mistScale.Children.Add(T(frostOff ? "系统未启用背景模糊，已使用半透明底色" : "清晰", 11.5, muted));
+        stack.Children.Add(mistScale);
         // The preview card sits on a two-tone strip, separate from the readable settings surface.
         var backing = new Grid { Height = 65, Margin = new Thickness(3, 0, 3, 9) };
         var gradient = new LinearGradientBrush(
@@ -209,6 +244,20 @@ partial class Qiyu
                                          new GradientStop(Color.FromRgb(226, 169, 108), 1) },
             24);
         Put(backing, new Border { CornerRadius = new CornerRadius(16), Background = gradient }, 0);
+        var bands = new LinearGradientBrush { StartPoint = new Point(.12, 0), EndPoint = new Point(.88, .26),
+                                              SpreadMethod = GradientSpreadMethod.Reflect };
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(80, 248, 241, 196), .32));
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(100, 35, 119, 153), .38));
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(100, 21, 68, 116), .41));
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(135, 255, 211, 138), .45));
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(135, 250, 227, 184), .59));
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(115, 7, 75, 105), .60));
+        bands.GradientStops.Add(new GradientStop(Color.FromArgb(105, 7, 64, 87), .65));
+        samplePattern = new System.Windows.Media.Effects.BlurEffect { Radius = cfg.frost * .14 };
+        Put(backing,
+            new Border { CornerRadius = new CornerRadius(14), Background = bands, Effect = samplePattern,
+                         Margin = new Thickness(6, 5, 6, 5) },
+            0);
         var preview = Row();
         preview.Children.Add(GroupIcon(0));
         var previewName = Readable(T("项目文件夹", 14, null, true));
