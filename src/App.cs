@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -40,7 +40,7 @@ public class Config
 {
     public List<string> pins = new List<string>(), custom = new List<string>();
     public List<Rule> rules = new List<Rule>();
-    public bool compact = true, showCodex = true;
+    public bool compact = true, showCodex = true, doubleBlank = true;
     public bool autoDesk, light, single, initialized;
     public int opacity = 86;
 }
@@ -100,7 +100,7 @@ partial class Qiyu : Window
                 Guard(args);
                 return;
             }
-            preview = args.Contains("--preview");
+            preview = args.Contains("--preview") || args.Contains("--gesture-preview");
             checkStart = args.Contains("--verify-start");
             if (preview)
             {
@@ -186,14 +186,14 @@ partial class Qiyu : Window
         if (Regex.IsMatch(ext, @"^\.(docx?|dotx?|pptx?|xlsx?|pdf|txt|md|csv|rtf|et|wps|zip|rar|7z)$"))
             return basics[1];
         if (Regex.IsMatch(n, "studio code|gns3|packet " +
-                             "tracer|pycharm|vmware|securecrt|winscp|putty|phpstudy|openfrp|开发者|nmap|" +
-                             "dreamweaver|clash|atrust|锐捷|t3 code|python"))
+                                 "tracer|pycharm|vmware|securecrt|winscp|putty|phpstudy|openfrp|开发者|nmap|" +
+                                 "dreamweaver|clash|atrust|锐捷|t3 code|python"))
             return basics[2];
         if (Regex.IsMatch(n, "steam|游戏|英雄联盟|wegame|riot|epic|league|pico park|无畏|黑盒|双影|ori " +
-                             "and|加速器|模拟器|wallpaper engine"))
+                                 "and|加速器|模拟器|wallpaper engine"))
             return basics[4];
         if (Regex.IsMatch(n, "adobe|剪映|录制|geforce|g hub|vgn|visio|typora|libreoffice|内存|mem " +
-                             "reduct|itop|电脑管家|向日葵|todesk|codex|chatppt") ||
+                                 "reduct|itop|电脑管家|向日葵|todesk|codex|chatppt") ||
             !Regex.IsMatch(ext, @"^\.(lnk|url)$"))
             return basics[5];
         return basics[3];
@@ -365,10 +365,13 @@ partial class Qiyu : Window
                 var m = new Forms.ContextMenuStrip();
                 tray.ContextMenuStrip = m;
                 m.Items.Add("打开栖屿", null, delegate { Reveal(); });
-                m.Items.Add("留白 / 展开", null, delegate {
-                    Show();
-                    Activate();
-                    FocusMode(!focus);
+                m.Items.Add("隐藏 / 展开", null, delegate {
+                    if (mouseReady)
+                        ToggleBlank();
+                    else if (!IsVisible || focus)
+                        Reveal();
+                    else
+                        HidePanel();
                 });
                 m.Items.Add("设置", null, delegate {
                     Reveal();
@@ -391,7 +394,11 @@ partial class Qiyu : Window
                 return;
             }
             if (preview)
+            {
+                if (Environment.GetCommandLineArgs().Contains("--gesture-preview"))
+                    StartGesturePreview();
                 return;
+            }
             if (startup && !activeDesk)
                 HidePanel();
             else if (Itop() && !startup)
@@ -417,9 +424,17 @@ partial class Qiyu : Window
                                        }));
         };
         PreviewKeyDown += Keys;
+        PreviewMouseDown += PanelDown;
+        PreviewMouseUp += PanelUp;
+        PreviewMouseMove += PanelMove;
+        PreviewMouseWheel += delegate
+        {
+            panelClicks.Reset();
+        };
         Closing += delegate
         {
             closing = true;
+            ConfigureGesture();
             FlushChanges();
             StopIcons();
             timer.Stop();
@@ -459,6 +474,13 @@ partial class Qiyu : Window
     }
     IntPtr Hook(IntPtr w, int msg, IntPtr a, IntPtr b, ref bool handled)
     {
+        if (msg == 0xFF && mouseReady)
+            ReadDesktopClick(b);
+        if (msg == 0x1A && mouseReady)
+        {
+            BlankDesktop.Load(wallpaperClicks);
+            BlankDesktop.Load(panelClicks);
+        }
         if (msg == 0x312 && a.ToInt32() == 17)
         {
             handled = true;
@@ -484,6 +506,8 @@ partial class Qiyu : Window
     }
     void HidePanel()
     {
+        panelClicks.Reset();
+        wallpaperClicks.Reset();
         if (preview)
         {
             WindowState = WindowState.Minimized;
@@ -493,9 +517,12 @@ partial class Qiyu : Window
         skip = DateTime.UtcNow.AddSeconds(1);
         Hide();
         onDesktop = true;
+        if (mouseReady)
+            gestureHidden = true;
     }
     void Reveal()
     {
+        ClearGestureState();
         WindowState = WindowState.Normal;
         Show();
         Activate();
@@ -509,6 +536,7 @@ partial class Qiyu : Window
     }
     void FocusMode(bool f)
     {
+        ClearGestureState();
         focus = f;
         setup = false;
         detail = query = "";
@@ -806,6 +834,13 @@ partial class Qiyu : Window
                              Cursor = Cursors.Hand,
                              ToolTip = i.name + "\n" + i.group + "  ·  " + i.time.ToString("yyyy/MM/dd") + "\n" +
                                        i.path };
+        if (!wide && !small)
+        {
+            // Keep the space between file tiles free for the desktop gesture.
+            b.Margin = new Thickness(5, 2, 5, 2);
+            b.VerticalAlignment = VerticalAlignment.Center;
+            b.Padding = new Thickness(1, 2, 1, 2);
+        }
         if (wide)
         {
             var row = new DockPanel { Margin = new Thickness(10, 4, 10, 4) };
@@ -918,7 +953,7 @@ partial class Qiyu : Window
         note.Margin = new Thickness(0, 12, 0, 10);
         stack.Children.Add(note);
         var guide = T("检测到 iTop 正在运行，当前仅预览分区。\n想让壁纸露出来，请先从托盘退出 " +
-                      "iTop，再点右上角齿轮，启用桌面模式。Wallpaper Engine 可以一直开着。",
+                          "iTop，再点右上角齿轮，启用桌面模式。Wallpaper Engine 可以一直开着。",
                       14, muted);
         guide.TextWrapping = TextWrapping.Wrap;
         guide.LineHeight = 25;
@@ -942,6 +977,7 @@ partial class Qiyu : Window
     }
     void Settings()
     {
+        ClearGestureState();
         focus = false;
         setup = true;
         detail = query = "";

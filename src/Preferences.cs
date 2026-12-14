@@ -169,7 +169,7 @@ partial class Qiyu
         var head = new DockPanel { Margin = new Thickness(2, 0, 0, 15) };
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.2", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.3", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -256,6 +256,7 @@ partial class Qiyu
                      12, muted);
         hint.Margin = new Thickness(4, 0, 4, 7);
         stack.Children.Add(hint);
+        lineItem("双击空白处隐藏或唤出", Choose("关闭", "开启", cfg.doubleBlank, ToggleSetting));
         lineItem("开机启动", Choose("关闭", "开启", Startup(), ToggleStartup));
         divider();
         var entry = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };

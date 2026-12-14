@@ -389,9 +389,9 @@ partial class Qiyu
         "M6,3 H14 L19,8 V19 Q19,21 17,21 H6 Q4,21 4,19 V5 Q4,3 6,3 Z M14,3 V8 H19 M8,12 H15 M8,16 H14",
         "M8,6 L2,12 8,18 M16,6 L22,12 16,18 M14,3 L10,21",
         "M4,3 H9 V10 H3 V4 Q3,3 4,3 Z M14,3 H20 Q21,3 21,4 V10 H14 Z M3,14 H9 V21 H4 Q3,21 3,20 Z M14,14 H21 " +
-        "V20 Q21,21 20,21 H14 Z",
+            "V20 Q21,21 20,21 H14 Z",
         "M7,6 Q4,6 3,10 L1.8,16 Q1.8,19 4.5,19 Q6,19 9,15.5 H15 Q18,19 19.5,19 Q22.2,19 22.2,16 L21,10 Q20,6 " +
-        "17,6 Z M6,10.9 H10 M8,9 V13 M15.5,11.9 H15.6 M18,9.7 H18.1",
+            "17,6 Z M6,10.9 H10 M8,9 V13 M15.5,11.9 H15.6 M18,9.7 H18.1",
         "M4,16 L16,4 Q18,2 20,4 Q22,6 20,8 L8,20 L3,21 Z M14,6 L18,10 M4,16 L8,20",
         "M12,3 L21,8 12,13 3,8 Z M3,12 L12,17 21,12 M3,16 L12,21 21,16"
     };
@@ -623,9 +623,11 @@ partial class Qiyu
             var foot = Row();
             foot.Children.Add(status);
             if (Width > 900)
-                foot.Children.Add(T("     ·     " + (hot ? "Ctrl + Alt + 空格   唤起" : "双击托盘唤起") +
-                                        "     ·     F6   布局     ·     F8   留白",
-                                    11.5, muted));
+                foot.Children.Add(
+                    T("     ·     " + (hot ? "Ctrl + Alt + 空格   唤起" : "双击托盘唤起") +
+                          (cfg.doubleBlank && mouseReady ? "     ·     双击空白处隐藏或唤出     ·     F6   布局"
+                                                         : "     ·     F6   布局     ·     F8   留白"),
+                      11.5, muted));
             var cf = Chrome(foot, 0, 13);
             cf.Padding = new Thickness(14, 0, 14, 0);
             cf.HorizontalAlignment = HorizontalAlignment.Center;

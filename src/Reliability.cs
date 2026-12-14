@@ -475,7 +475,9 @@ partial class Qiyu
                                         cache.ContainsKey(IconKey(Codex))),
                     "Items " + items.Count, "Pins " + cfg.pins.Count, "Saved opacity " + cfg.opacity,
                     "Slider transparency " + (quickSlider == null ? "hidden" : quickSlider.Value.ToString()),
-                    "Pending icons " + waiting.Count
+                    "Pending icons " + waiting.Count, "Blank gesture " + mouseReady,
+                    "Double click time " + wallpaperClicks.Interval, "Gesture hidden " + gestureHidden,
+                    "Shell targets recognized " + BlankDesktop.CheckDesktopTarget(watched)
                 });
             }
             catch (Exception e)
@@ -543,7 +545,7 @@ partial class Qiyu
         var f = Desk.GetForegroundWindow();
         var c = Desk.Class(f);
         bool home = c == "Progman" || c == "WorkerW";
-        if (home && (!onDesktop || WindowState == WindowState.Minimized) && DateTime.UtcNow > skip && !locked)
+        if (ShouldShowOnReturn(home))
         {
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
@@ -577,6 +579,7 @@ partial class Qiyu
         }
         watched = IntPtr.Zero;
         activeDesk = false;
+        ConfigureGesture();
     }
     void EnableDesk(bool interactive)
     {
@@ -619,6 +622,7 @@ partial class Qiyu
             }
         }
         activeDesk = true;
+        ConfigureGesture();
         if (!cfg.autoDesk)
         {
             cfg.autoDesk = true;

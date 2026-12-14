@@ -4,6 +4,13 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## [v1.3.0 · 双击空白处隐藏与唤出](https://github.com/zfk22/QiyuDesk/releases/tag/v1.3.0)
+
+2026-12-14 02:58:20 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.3.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.3.0/QiyuDesk-1.3.0-Windows-x64.zip) · [与 v1.2.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.2.0...v1.3.0)
+
+- 在桌面模式下双击壁纸、分区之间的空隙或图标间的空白处，隐藏或恢复整个面板。
+- 沿用系统双击速度，区分单击、拖动和控件点击。再次显示时保留原布局与页码。
+
 ## [v1.2.0 · 独立入口与透明度滑杆](https://github.com/zfk22/QiyuDesk/releases/tag/v1.2.0)
 
 2026-12-14 02:46:29 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.2.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.2.0/QiyuDesk-1.2.0-Windows-x64.zip) · [与 v1.0.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.0.0...v1.2.0)
@@ -26,5 +33,6 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
+| [v1.3.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.3.0) | `44f5213b4982253914db14a87b5a21e6d07c93f7b84e26c2e28e30a3b6a80f5f` |
 | [v1.2.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.2.0) | `805155e960f40e091681e445dab0f67b00dfe0cd94f873e823c84b99fa395e9b` |
 | [v1.0.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.0.0) | `90a442e639d702e24a53362da11bc0794003c1ce12bdfb9eb9057b12ee6ae46e` |

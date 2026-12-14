@@ -55,6 +55,80 @@ partial class Qiyu
             Pump(35);
         root.UpdateLayout();
     }
+    void GestureChecks()
+    {
+        var seq = new BlankClick { Interval = 500, LimitX = 3, LimitY = 3, DragX = 5, DragY = 5 };
+        seq.Down(22, 40, 100);
+        Check("one click is inert", !seq.Up(22, 40, 110));
+        seq.Down(24, 41, 220);
+        Check("nearby double click accepted", seq.Up(24, 41, 235));
+        seq.Down(24, 41, 248);
+        Check("third click does not flip back", !seq.Up(24, 41, 262));
+        seq.Down(24, 41, 813);
+        Check("slow clicks ignored", !seq.Up(24, 41, 840));
+        seq.Down(65, 90, 896);
+        Check("distant clicks ignored", !seq.Up(65, 90, 911));
+        seq.Down(65, 90, 1000);
+        seq.Move(90, 100);
+        Check("drag out and back ignored", !seq.Up(65, 90, 1020));
+        seq.Down(65, 90, 1450);
+        Check("long press ignored", !seq.Up(65, 90, 2050));
+        seq.Down(1, 1, uint.MaxValue - 90);
+        seq.Up(1, 1, uint.MaxValue - 80);
+        seq.Down(1, 1, 30);
+        Check("timestamp wrap safe", seq.Up(1, 1, 50));
+        int pairs = 0;
+        for (uint i = 0; i < 1000; i++)
+        {
+            uint at = 2000 + i * 600;
+            seq.Down(20, 20, at);
+            if (seq.Up(20, 20, at + 40))
+                pairs++;
+            seq.Down(20, 21, at + 120);
+            if (seq.Up(20, 21, at + 150))
+                pairs++;
+        }
+        Check("1000 double clicks produce 1000 toggles", pairs == 1000);
+        Func<FrameworkElement, Point> center = x =>
+            x.TranslatePoint(new Point(x.ActualWidth * .5, x.ActualHeight * .5), this);
+        Check("background accepted", EmptyPanelPoint(new Point(3, 10)));
+        Check("search excluded", !EmptyPanelPoint(center(search)));
+        Check("slider excluded", quickSlider == null || !EmptyPanelPoint(center(quickSlider)));
+        Check("Codex excluded", codexButton == null || !EmptyPanelPoint(center(codexButton)));
+        Check("dock excluded", !EmptyPanelPoint(center(dock)));
+        var card = body.Children.OfType<GlassBorder>().First();
+        var cells = ((DockPanel)card.Child).Children.OfType<UniformGrid>().First();
+        var tile = cells.Children.OfType<Border>().First();
+        Check("file excluded", !EmptyPanelPoint(center(tile)));
+        Check("inter-tile gap recognized",
+              EmptyPanelPoint(cells.TranslatePoint(new Point(1, cells.ActualHeight * .50), this)));
+        var which = basics[0];
+        pages[which] = 1;
+        Draw();
+        root.UpdateLayout();
+        var savedBody = body;
+        for (int k = 0; k < 12; k++)
+        {
+            ToggleBlank();
+            onDesktop = false;
+            if (!gestureHidden || IsVisible || ShouldShowOnReturn(true))
+                throw new InvalidOperationException("unwanted reopen");
+            ToggleBlank();
+            if (gestureHidden || !IsVisible || body != savedBody || pages[which] != 1)
+                throw new InvalidOperationException("state lost");
+        }
+        Check("hidden stays hidden across returns, 12 hide/show cycles preserve pages",
+              pages[which] == 1 && body == savedBody);
+        pages[which] = 0;
+        Draw();
+        root.UpdateLayout();
+        cfg.doubleBlank = false;
+        Save();
+        Check("opt-out persists", !ReadConfig(file).doubleBlank);
+        cfg.doubleBlank = true;
+        Save();
+        Check("gesture enabled after save", ReadConfig(file).doubleBlank);
+    }
     void RunTests()
     {
         Dispatcher.BeginInvoke(
@@ -73,6 +147,7 @@ partial class Qiyu
                     Check("desktop scanned", items.Count > 0);
                     Check("code shortcut",
                           Codex == null || codexButton != null && cache.ContainsKey(IconKey(Codex)));
+                    GestureChecks();
                     Settings();
                     Shot("settings");
                     FocusMode(false);
