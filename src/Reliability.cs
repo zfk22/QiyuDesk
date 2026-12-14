@@ -486,6 +486,12 @@ partial class Qiyu
                     "Frost count " + (frost == null ? 0 : frost.Count),
                     "Frost strength " + cfg.frost,
                     "Startup " + Startup(),
+                    "Light theme " + cfg.light,
+                    "Typeface " + FontFamily.Source,
+                    "Text rendering " + TextOptions.GetTextRenderingMode(root),
+                    "Toolbar text matches theme " +
+                        (clock != null && search != null && clock.Effect == shadow &&
+                         search.Effect == shadow && (shadow == null) == cfg.light),
                     "Animations enabled " + UiMotion.Enabled,
                     "Motion healthy " + !motionFault,
                     "Motion idle " + (transition == null && pageSlide == null && liveClocks == 0 &&

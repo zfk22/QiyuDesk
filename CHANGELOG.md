@@ -4,6 +4,14 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## [v1.7.1 · 浅色文字与混合排版](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1)
+
+2026-12-14 11:32:33 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.7.1/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip) · [与 v1.7.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.7.0...v1.7.1)
+
+- 移除浅色模式下文件名、标题、时钟和工具栏文字的白色重影，保留深色主题的原有绘制方式。
+- 中文和西文使用微软雅黑 UI 与 Segoe UI，调整字号、行距、数量标记和玻璃表面的明暗。
+- 新增四档渲染比例的文字亮边检测，覆盖主题切换、搜索、紧凑布局和设置预览。
+
 ## [v1.7.0 · 可中断的展开动画](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.0)
 
 2026-12-14 11:02:44 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.7.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.0/QiyuDesk-1.7.0-Windows-x64.zip) · [与 v1.6.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.6.0...v1.7.0)
@@ -65,6 +73,7 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
+| [v1.7.1](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1) | `90521de900fb0b693102843bb86797ac4dc26022e5bea5be856d1d4a6c75ee8a` |
 | [v1.7.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.0) | `f394d22d48903ffa063053295884719558ce2d84ac113ac53afa54e59a36c375` |
 | [v1.6.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.6.0) | `3224f1fefb431bfb3c38d06b64d849de7bd7dd88f50b55f5b3b04285edab5485` |
 | [v1.5.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.5.0) | `16c66cbcf5a0d56315fb2d23b2a310e5f23236a8f57fc69aa24c55719958a16c` |

@@ -2,17 +2,26 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**[下载 v1.7.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.0/QiyuDesk-1.7.0-Windows-x64.zip)**　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**[下载 v1.7.1 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)**　[11 秒动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
-> 这是 v1.7.0 的源码快照。[查看最新发布](https://github.com/zfk22/QiyuDesk/releases/latest)。
+![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
+
+上图使用演示背景、虚构文件名和示例图标。实际运行时，栖屿读取本机图标，沿用你的壁纸。
+
+<details>
+<summary>查看浅色紧凑布局，给壁纸留出更多空间</summary>
+
+![浅色紧凑视图，分类栏收在屏幕下方](docs/images/compact.png)
+
+</details>
 
 ## 第一次使用
 
-1. 下载 [`QiyuDesk-1.7.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.0/QiyuDesk-1.7.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
+1. 下载 [`QiyuDesk-1.7.1-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
 2. 双击 `栖屿桌面.exe`，普通用户权限即可。新配置会先进入预览，可能同时看到两层图标。
 3. 点击右上角齿轮，开启「桌面模式」。栖屿会临时隐藏 Windows 原生图标，退出后恢复。请先退出其他桌面整理工具，Wallpaper Engine 可以继续运行。
 
-开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.7.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.0/SHA256SUMS.txt)中同名文件的摘要比对。
+开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.7.1-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/SHA256SUMS.txt)中同名文件的摘要比对。
 
 想单独试用时，在解压目录打开 PowerShell，运行 `.\栖屿桌面.exe --preview`。此模式使用临时配置，仍会读取桌面项目以显示预览。
 
@@ -49,15 +58,30 @@ Set-Location .\src
 
 构建脚本使用系统自带的 .NET Framework C# 编译器和 WPF。请保留 Windows 系统元数据组件（WinMetadata）。模块和测试参数见[编译说明](src/编译说明.txt)。
 
-请在独立的可写目录中运行测试。测试输出可能含有本机桌面文件名，请勿公开上传。
+### 运行测试
+
+编译完成后在 `src` 目录执行下方命令。界面测试会读取本机桌面，建议使用带有示例文件的测试账户。运行目录中的截图和日志可能包含个人文件名，请勿直接上传。
+
+```powershell
+$runDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+$exe = (Resolve-Path .\Qiyu.exe).Path
+$process = Start-Process -FilePath $exe -ArgumentList '--test','--stress' -WorkingDirectory $runDir.FullName -PassThru -Wait
+$pass = Join-Path $runDir.FullName 'pass.log'
+if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $pass)) {
+    throw "测试未通过，请检查 $($runDir.FullName) 下的日志"
+}
+Get-Content -LiteralPath $pass -Tail 8
+```
+
+`.\verify.ps1` 单独构建隔离测试程序，检查图标恢复和配置保存。只检查文字渲染时可将上面的参数换成 `'--test','--type-only'`。只检查动画压力测试时可使用 `'--test','--motion-only','--stress'`。
 
 ## 本版变更
 
-**[v1.7.0 · 可中断的展开动画](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.0)**
+**[v1.7.1 · 浅色文字与混合排版](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1)**
 
-- 标题、文件图标和圆角面板从原位置展开，返回时收回。动画进行中也可反向操作。
-- 翻页、切换布局、搜索、常用栏排序及双击隐藏等操作加入过渡。设置中可关闭动效。
-- 切换结束后移除逐帧监听。检测到动画异常时直接恢复可操作的界面。
+- 移除浅色模式下文件名、标题、时钟和工具栏文字的白色重影，保留深色主题的原有绘制方式。
+- 中文和西文使用微软雅黑 UI 与 Segoe UI，调整字号、行距、数量标记和玻璃表面的明暗。
+- 新增四档渲染比例的文字亮边检测，覆盖主题切换、搜索、紧凑布局和设置预览。
 
 [更新记录](CHANGELOG.md)列出了归档时间、版本差异和原始程序的 SHA-256。项目早期开发使用本地归档，Git 历史按可核验的源码快照顺序重建。
 

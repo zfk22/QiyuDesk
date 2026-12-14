@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.7.1.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -811,7 +811,7 @@ partial class Qiyu : Window
             {
                 label.TextWrapping = TextWrapping.Wrap;
                 label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-                label.LineHeight = 17;
+                label.LineHeight = cfg.light ? 17.6 : 17;
                 label.MaxHeight = 36;
                 label.Height = 36;
             }
@@ -841,7 +841,10 @@ partial class Qiyu : Window
             Add(row, a, Dock.Left);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(Readable(T(i.Display, 13, null, true)));
-            text.Children.Add(Readable(T(i.group + "   ·   " + i.time.ToString("yyyy.MM.dd"), 11.5, muted)));
+            var info = Readable(T(i.group + "   ·   " + i.time.ToString("yyyy.MM.dd"), 11.5, muted));
+            if (cfg.light)
+                info.Margin = new Thickness(0, 2, 0, 0);
+            text.Children.Add(info);
             row.Children.Add(text);
             b.Child = null;
             b.Child = row;

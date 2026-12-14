@@ -22,8 +22,8 @@ using System.Windows.Media.Effects;
 using System.Windows.Automation;
 using ShapePath = System.Windows.Shapes.Path;
 
-// WPF's per-label bitmap blur requires a new render pass for every moving
-// label. Reuse the exact shaped glyph runs (including CJK wrapping/ellipsis).
+// Dark mode reuses shaped glyphs for a small shadow on busy wallpapers.
+// In light mode there is a single native text pass, with no offset copy.
 sealed class FileLabel : Decorator
 {
     public Brush stroke;
@@ -61,6 +61,8 @@ sealed class FileLabel : Decorator
     }
     protected override void OnRender(DrawingContext dc)
     {
+        if (stroke == null || umbra == null)
+            return;
         var label = Child as TextBlock;
         if (label == null || string.IsNullOrEmpty(label.Text))
             return;
@@ -136,13 +138,20 @@ sealed class GlassSkin
                     34),
                 1.2);
         }
-        Body = day ? Vertical("#FFFFFF", "#F2F7FD", "#EBF2FA", "#E5EDF5")
+        Body = day ? Vertical("#FFFFFF", "#F7FAFD", "#F2F6FB", "#EBF1F7")
                    : Vertical("#243346", "#172534", "#101D2A", "#0C1725");
+        // Keep lettering crisp on translucent light surfaces. The reflection
+        // covers the glass, never the outlines of individual letters.
         var shine = new LinearGradientBrush { StartPoint = new Point(.03, 0), EndPoint = new Point(.97, .82) };
-        shine.GradientStops.Add(new GradientStop(C(day ? "#96FFFFFF" : "#20FFFFFF"), 0));
-        shine.GradientStops.Add(new GradientStop(C(day ? "#15FFFFFF" : "#05FFFFFF"), .37));
-        shine.GradientStops.Add(new GradientStop(C("#00FFFFFF"), .69));
-        shine.GradientStops.Add(new GradientStop(C(day ? "#28DFEFFF" : "#0C90B5E7"), 1));
+        if (day)
+        {
+            shine.StartPoint = new Point(.42, 0);
+            shine.EndPoint = new Point(.56, 1);
+        }
+        shine.GradientStops.Add(new GradientStop(C(day ? "#D6FFFFFF" : "#20FFFFFF"), 0));
+        shine.GradientStops.Add(new GradientStop(C(day ? "#88FAFCFF" : "#05FFFFFF"), .37));
+        shine.GradientStops.Add(new GradientStop(C(day ? "#72F8FBFF" : "#00FFFFFF"), .69));
+        shine.GradientStops.Add(new GradientStop(C(day ? "#A4FFFDFB" : "#0C90B5E7"), 1));
         Sheen = shine;
         Inner =
             Vertical(day ? "#EAFFFFFF" : "#32FFFFFF", "#00FFFFFF", "#00FFFFFF", day ? "#42FFFFFF" : "#12000000");
@@ -157,7 +166,8 @@ sealed class GlassSkin
     {
         value = Math.Max(0, Math.Min(value, 1));
         Body.Opacity = value;
-        Sheen.Opacity = value;
+        // No minimum tint. All surfaces still reach full transparency.
+        Sheen.Opacity = light ? Math.Min(value, .22) : value;
         Rim.Brush.Opacity = Math.Min(1, value * 1.14);
         Inner.Opacity = value;
         Grain.Opacity = value;
@@ -270,6 +280,23 @@ partial class Qiyu
     GlassSkin surface, toolsSkin, prefsSkin;
     SolidColorBrush sliderBacking;
     DropShadowEffect shadow;
+    // Segoe UI has narrower Latin metrics. YaHei UI supplies the CJK glyphs.
+    static readonly FontFamily LightTypeface = new FontFamily("Segoe UI, Microsoft YaHei UI");
+    static readonly FontFamily DarkTypeface = new FontFamily("Microsoft YaHei UI");
+    void SetTypeStyle()
+    {
+        FontFamily = cfg.light ? LightTypeface : DarkTypeface;
+        if (cfg.light)
+        {
+            root.Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
+            TextOptions.SetTextRenderingMode(root, TextRenderingMode.Grayscale);
+        }
+        else
+        {
+            root.ClearValue(FrameworkElement.LanguageProperty);
+            root.ClearValue(TextOptions.TextRenderingModeProperty);
+        }
+    }
 
     Border toast, layoutButton;
     void SyncLayoutButton()
@@ -303,9 +330,10 @@ partial class Qiyu
             Tint();
             return;
         }
-        ink = B(cfg.light ? "#102238" : "#F9FCFF");
-        muted = B(cfg.light ? "#405971" : "#D2DFED");
-        accent = B(cfg.light ? "#086A5E" : "#8CE6D3");
+        SetTypeStyle();
+        ink = B(cfg.light ? "#0B141E" : "#F9FCFF");
+        muted = B(cfg.light ? "#1C2938" : "#D2DFED");
+        accent = B(cfg.light ? "#003F38" : "#8CE6D3");
         action = B(cfg.light ? "#096E64" : "#94E7D9");
         actionInk = B(cfg.light ? "#FFFFFF" : "#0B302B");
         edge = B(cfg.light ? "#550F3744" : "#38FFFFFF");
@@ -320,9 +348,13 @@ partial class Qiyu
         prefsSkin.Set(.985);
         Tint();
         panel = surface.Body;
-        shadow = new DropShadowEffect { Color = cfg.light ? Colors.White : Color.FromRgb(0, 4, 12),
-                                        BlurRadius = 4, ShadowDepth = 1, Direction = 270, Opacity = .87 };
-        shadow.Freeze();
+        shadow = null;
+        if (!cfg.light)
+        {
+            shadow = new DropShadowEffect { Color = Color.FromRgb(0, 4, 12),
+                                            BlurRadius = 4, ShadowDepth = 1, Direction = 270, Opacity = .87 };
+            shadow.Freeze();
+        }
     }
     void Tint()
     {
@@ -343,6 +375,9 @@ partial class Qiyu
     }
     TextBlock T(string text, double size, Brush color = null, bool strong = false)
     {
+        // Use whole-DIP steps for small captions in the light type scale.
+        if (cfg.light && (size == 11.5 || size == 12.5))
+            size += .5;
         return new TextBlock { Text = text,
                                FontSize = size,
                                Foreground = color ?? ink,
@@ -353,8 +388,8 @@ partial class Qiyu
     FileLabel Readable(TextBlock t)
     {
         return new FileLabel { Child = t, VerticalAlignment = VerticalAlignment.Center,
-                               stroke = B(cfg.light ? "#48FFFFFF" : "#4A000000"),
-                               umbra = B(cfg.light ? "#8AFFFFFF" : "#84000000") };
+                               stroke = cfg.light ? null : B("#4A000000"),
+                               umbra = cfg.light ? null : B("#84000000") };
     }
     TextBlock Symbol(string s, double size, Brush b = null)
     {
@@ -396,7 +431,8 @@ partial class Qiyu
     }
     GlassBorder Chrome(UIElement child, int pad = 0, int radius = 17)
     {
-        AddChromeContrast(child);
+        if (shadow != null)
+            AddChromeContrast(child);
         return Shell(child, pad, radius, toolsSkin);
     }
     StackPanel Row()
@@ -577,10 +613,10 @@ partial class Qiyu
     {
         int i = id < 0 ? 1 : id < 6 ? id : 6;
         Brush col = GroupColor(id);
-        var fill = col.Clone();
-        fill.Opacity = cfg.light ? .13 : .17;
+        var fill = (cfg.light ? B("#F7FAFF") : col).Clone();
+        fill.Opacity = cfg.light ? .34 : .17;
         var stroke = col.Clone();
-        stroke.Opacity = .27;
+        stroke.Opacity = cfg.light ? .18 : .27;
         var path = new ShapePath { Data = icons[i],
                                    Width = 19,
                                    Height = 19,
@@ -772,7 +808,7 @@ partial class Qiyu
                 0);
             Put(adjust, quickSlider, 0);
             adj.Children.Add(adjust);
-            quickText = T((100 - cfg.opacity) + "%", 12, accent, true);
+            quickText = T((100 - cfg.opacity) + "%", 12, cfg.light ? ink : accent, true);
             quickText.Width = 38;
             quickText.TextAlignment = TextAlignment.Center;
             adj.Children.Add(quickText);
@@ -970,12 +1006,14 @@ partial class Qiyu
         Add(titleArea, title, Dock.Left);
         if (width >= 345 || full)
         {
-            var n = new Border { Background = well,
+            var n = new Border { Background = cfg.light ? B("#55EFF5FC") : well,
+                                 BorderBrush = cfg.light ? B("#15172D47") : null,
+                                 BorderThickness = new Thickness(cfg.light ? 1 : 0),
                                  CornerRadius = new CornerRadius(8),
                                  Child = T(data.Count.ToString(), 11.5, muted, true),
                                  VerticalAlignment = VerticalAlignment.Center,
                                  Margin = new Thickness(7, 0, 0, 0),
-                                 Padding = new Thickness(7, 2, 7, 2) };
+                                 Padding = cfg.light ? new Thickness(6, 1, 6, 1) : new Thickness(7, 2, 7, 2) };
             parts.counter = n;
             Add(titleArea, n, Dock.Left);
         }
