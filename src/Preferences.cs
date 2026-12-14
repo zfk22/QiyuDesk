@@ -191,8 +191,9 @@ partial class Qiyu
         var stack = new StackPanel();
         var head = new DockPanel { Margin = new Thickness(2, 0, 0, 15) };
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
+        Add(head, Btn("管理分类栏", ManageSections, "新建、删除或恢复分类栏，重置位置与大小"), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.5", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.6", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -308,61 +309,10 @@ partial class Qiyu
         lineItem("双击空白处隐藏或唤出", Choose("关闭", "开启", cfg.doubleBlank, ToggleSetting));
         lineItem("开机启动", Choose("关闭", "开启", Startup(), ToggleStartup));
         divider();
-        var entry = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
-        var field = new Grid();
-        var tb = new TextBox { MaxLength = 10,
-                               FontSize = 14,
-                               Background = Brushes.Transparent,
-                               Foreground = ink,
-                               BorderThickness = new Thickness(0),
-                               CaretBrush = ink,
-                               Padding = new Thickness(7, 6, 7, 6) };
-        var placeholder = T("输入分区名称", 13, muted);
-        placeholder.IsHitTestVisible = false;
-        placeholder.Margin = new Thickness(10, 0, 0, 0);
-        tb.TextChanged += delegate
-        {
-            placeholder.Visibility = tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        };
-        Put(field, placeholder, 0);
-        Put(field, tb, 0);
-        Action create = delegate
-        {
-            var g = tb.Text.Trim();
-            if (g == "" || Groups().Contains(g))
-            {
-                Tell("请输入未使用的分区名称");
-                return;
-            }
-            cfg.custom.Add(g);
-            Save();
-            board = (Groups().Count - 1) / 6;
-            FocusMode(false);
-        };
-        tb.KeyDown += (s, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                create();
-                e.Handled = true;
-            }
-        };
-        Add(entry, Btn("＋  新建分区", create), Dock.Right);
-        entry.Children.Add(new Border { Child = field, Background = well, CornerRadius = new CornerRadius(10),
-                                        BorderThickness = new Thickness(1), BorderBrush = line });
-        stack.Children.Add(entry);
-        foreach (var name in cfg.custom)
-            lineItem(name, Btn("撤销分区", delegate {
-                         if (MessageBox.Show(this,
-                                             "「" + name + "」中的项目将恢复自动分类，文件保持原位。继续吗？",
-                                             "撤销分区", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
-                             return;
-                         cfg.rules.RemoveAll(r => r.group == name);
-                         cfg.custom.Remove(name);
-                         Save();
-                         Scan();
-                         Draw();
-                     }));
+        var guide = T("拖动分类栏标题可移动，拖动边框或四角可调整大小。", 12, muted);
+        guide.Margin = new Thickness(4, 4, 4, 8);
+        stack.Children.Add(guide);
+        AddSectionEntry(stack);
         var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                                         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         all.Children.Add(scroll);
@@ -373,5 +323,42 @@ partial class Qiyu
         frame.VerticalAlignment = VerticalAlignment.Center;
         Put(body, frame, 0);
         Grid.SetRowSpan(body, 2);
+    }
+    void AddSectionEntry(StackPanel stack)
+    {
+        var entry = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
+        var field = new Grid();
+        var tb = new TextBox { MaxLength = 10,
+                               FontSize = 14,
+                               Background = Brushes.Transparent,
+                               Foreground = ink,
+                               BorderThickness = new Thickness(0),
+                               CaretBrush = ink,
+                               Padding = new Thickness(7, 6, 7, 6) };
+        var placeholder = T("输入分类栏名称", 13, muted);
+        placeholder.IsHitTestVisible = false;
+        placeholder.Margin = new Thickness(10, 0, 0, 0);
+        tb.TextChanged += delegate
+        {
+            placeholder.Visibility = tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        Put(field, placeholder, 0);
+        Put(field, tb, 0);
+        Action create = delegate
+        {
+            CreateSection(tb.Text);
+        };
+        tb.KeyDown += (s, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                create();
+                e.Handled = true;
+            }
+        };
+        Add(entry, Btn("＋  新建分类栏", create), Dock.Right);
+        entry.Children.Add(new Border { Child = field, Background = well, CornerRadius = new CornerRadius(10),
+                                        BorderThickness = new Thickness(1), BorderBrush = line });
+        stack.Children.Add(entry);
     }
 }

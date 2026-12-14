@@ -183,7 +183,7 @@ partial class Qiyu
     bool UsableGesture
     {
         get {
-            return DesktopGesture && mouseReady && !closing && !locked && IsEnabled;
+            return DesktopGesture && mouseReady && !closing && !locked && sectionDrag == null && IsEnabled;
         }
     }
     void ConfigureGesture()
@@ -214,6 +214,8 @@ partial class Qiyu
     bool EmptyPanelPoint(Point p)
     {
         if (setup || locked || p.X < 0 || p.Y < 0 || p.X >= ActualWidth || p.Y >= ActualHeight)
+            return false;
+        if (sectionDrag != null || OverSectionHandle(p))
             return false;
         var hit = InputHitTest(p) as DependencyObject;
         if (hit == null || hit == this || hit == root)

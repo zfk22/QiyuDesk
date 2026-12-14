@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -39,6 +39,7 @@ public class Rule
 public class Config
 {
     public List<string> pins = new List<string>(), custom = new List<string>();
+    public List<SectionLayout> sections = new List<SectionLayout>();
     public List<Rule> rules = new List<Rule>();
     public bool compact = true, showCodex = true, doubleBlank = true;
     public bool autoDesk, light, single, initialized;
@@ -231,6 +232,7 @@ partial class Qiyu : Window
     }
     void Scan()
     {
+        NormalizeSections(cfg);
         var list = new List<Item>();
         bool failed = false;
         foreach (string d in roots.Distinct())
@@ -246,8 +248,7 @@ partial class Qiyu : Window
                                            folder = (f.Attributes & FileAttributes.Directory) != 0 };
                         i.initials = Initials(i.Display);
                         i.auto = Classify(i);
-                        var r = cfg.rules.FirstOrDefault(q => PathEqual(q.path, i.path));
-                        i.group = r == null || !Groups().Contains(r.group) ? i.auto : r.group;
+                        i.group = AssignedGroup(i);
                         list.Add(i);
                     }
                     catch
@@ -276,11 +277,6 @@ partial class Qiyu : Window
         if (failed)
             Tell("部分项目无法读取，可按 F5 重试");
     }
-    List<string> Groups()
-    {
-        return basics.Concat(cfg.custom).ToList();
-    }
-
     void Tell(string s)
     {
         launching = false;
@@ -438,6 +434,7 @@ partial class Qiyu : Window
         };
         Activated += OnPanelActivated;
         Deactivated += OnPanelDeactivated;
+        Deactivated += delegate { CancelSectionDrag(); };
         PreviewKeyDown += Keys;
         PreviewMouseDown += delegate
         {
@@ -452,6 +449,7 @@ partial class Qiyu : Window
         };
         Closing += delegate
         {
+            CancelSectionDrag();
             closing = true;
             RemoveFrost();
             StopLaunchWatch();
@@ -532,6 +530,7 @@ partial class Qiyu : Window
     }
     void HidePanel()
     {
+        CancelSectionDrag();
         waitingForShell = false;
         requestedFront = false;
         StopLaunchWatch();
@@ -570,6 +569,7 @@ partial class Qiyu : Window
     void FocusMode(bool f)
     {
         ClearGestureState();
+        allItems = managing = false;
         focus = f;
         setup = false;
         detail = query = "";
@@ -577,9 +577,19 @@ partial class Qiyu : Window
     }
     void Keys(object o, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (sectionDrag != null)
         {
-            if (focus || setup || detail != "" || query != "")
+            if (e.Key == Key.Escape)
+                CancelSectionDrag();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control &&
+            !(Keyboard.FocusedElement is TextBox) && !focus && query == "" && detail == "" && !allItems)
+            UndoLayout();
+        else if (e.Key == Key.Escape)
+        {
+            if (focus || setup || allItems || detail != "" || query != "")
                 FocusMode(false);
             else
                 HidePanel();
@@ -629,6 +639,7 @@ partial class Qiyu : Window
     Border dock;
     void Draw()
     {
+        ClearSectionViews();
         QueueFrost();
         ClearSelection();
         if (focus)
@@ -639,85 +650,47 @@ partial class Qiyu : Window
         body.RowDefinitions.Clear();
         body.ColumnDefinitions.Clear();
         Grid.SetRowSpan(body, 1);
+        // The management card has a dedicated notification row where the dock normally sits.
+        if (toast != null)
+        {
+            Grid.SetRow(toast, managing ? 2 : 1);
+            toast.VerticalAlignment = managing ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        }
         if (setup)
         {
-            Options();
+            if (managing)
+                SectionManager();
+            else
+                Options();
             return;
         }
-        var groups = Groups();
-        if (board * 6 >= groups.Count)
-            board = 0;
-        if (query != "" || detail != "")
+        var screens = ActiveBoards();
+        if (!screens.Contains(board))
+            board = screens.Count > 0 ? screens[0] : 0;
+        if (query != "" || detail != "" || allItems)
             Put(body, Section(detail, Matches(), true), 0);
-        else if (cfg.compact)
-        {
-            var strip = new UniformGrid { Columns = 6, Rows = 1, Height = 86,
-                                          VerticalAlignment = VerticalAlignment.Bottom };
-            foreach (var g in groups.Skip(board * 6).Take(6))
-            {
-                int id = groups.IndexOf(g);
-                var count = items.Count(i => i.group == g);
-                var row = Row();
-                row.HorizontalAlignment = HorizontalAlignment.Center;
-                var color = GroupColor(id);
-                row.Children.Add(GroupIcon(id));
-                var text = new StackPanel { Margin = new Thickness(10, 0, 0, 0),
-                                            MaxWidth = Math.Max(56, Width * .11 - 32) };
-                text.Children.Add(Readable(T(g, Width > 1200 ? 14 : 12, ink, true)));
-                text.Children.Add(Readable(T(count + " 项", 12, muted)));
-                row.Children.Add(text);
-                var tile = Card(row, 0, 16);
-                tile.mark = id;
-                tile.Margin = new Thickness(5, 7, 5, 7);
-                tile.Cursor = Cursors.Hand;
-                tile.ToolTip = g + " · 单击展开";
-                tile.MouseEnter += delegate
-                {
-                    tile.BorderBrush = color;
-                };
-                tile.MouseLeave += delegate
-                {
-                    tile.BorderBrush = edge;
-                };
-                Tap(tile, delegate {
-                    detail = g;
-                    Draw();
-                });
-                Accept(tile, g);
-                strip.Children.Add(tile);
-            }
-            Put(body, strip, 0);
-        }
-        else
-        {
-            Rows(body, 0, 0);
-            for (int j = 0; j < 3; j++)
-                body.ColumnDefinitions.Add(new ColumnDefinition());
-            int k = 0;
-            foreach (var g in groups.Skip(board * 6).Take(6))
-            {
-                Put(body, Section(g, items.Where(i => i.group == g).ToList(), false), k / 3, k % 3);
-                k++;
-            }
-            if (k < 6)
-            {
-                var add = Card(Btn("＋   新建分区", Settings), 18);
-                add.Margin = new Thickness(7);
-                Put(body, add, k / 3, k % 3);
-            }
-        }
+        else if (screens.Count > 0)
+            DisplaySections();
         var bar = Row();
-        if (groups.Count > 6)
+        if (screens.Count > 1)
         {
+            int current = screens.IndexOf(board);
             bar.Children.Add(Btn("\uE76B", delegate {
-                board = board == 0 ? (groups.Count - 1) / 6 : board - 1;
+                board = screens[(current + screens.Count - 1) % screens.Count];
                 FocusMode(false);
             }, "上一屏", true));
-            bar.Children.Add(T((board + 1) + " / " + ((groups.Count + 5) / 6), 13));
+            bar.Children.Add(T((current + 1) + " / " + screens.Count, 13));
             bar.Children.Add(Btn("\uE76C", delegate {
-                board = (board + 1) % ((groups.Count + 5) / 6);
+                board = screens[(current + 1) % screens.Count];
                 FocusMode(false);
             }, "下一屏", true));
+        }
+        if (cfg.sections.Any(s => s.removed))
+        {
+            bar.Children.Add(Btn("\uE80A", ViewAllItems, "全部项目（含已删除分类栏中的文件）", true));
+            if (screens.Count == 0)
+                bar.Children.Add(Btn("＋ 分类栏", ManageSections, "新建或恢复分类栏"));
+            bar.Children.Add(VRule());
         }
         bar.Children.Add(T("  常用  ", 13, accent, true));
         bar.Children.Add(VRule());
@@ -983,6 +956,7 @@ partial class Qiyu : Window
     void Settings()
     {
         ClearGestureState();
+        allItems = managing = false;
         focus = false;
         setup = true;
         detail = query = "";

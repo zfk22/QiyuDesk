@@ -120,9 +120,12 @@ sealed class GlassSkin
 }
 sealed class GlassBorder : Border
 {
+    // Layered windows pass input through zero-alpha pixels. A 1/255 hit
+    // surface keeps borders usable even at the slider's transparent endpoint.
+    static readonly Brush dragSurface = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
     public GlassSkin skin;
     public Brush resting;
-    public bool glow;
+    public bool glow, adjustable, adjusting;
     public int mark = -1;
     public Brush glowColor;
     protected override void OnRender(DrawingContext dc)
@@ -139,6 +142,8 @@ sealed class GlassBorder : Border
             rect.Offset(0, spread * .68);
             dc.DrawRoundedRectangle(null, skin.Shadow[i], rect, radius + spread, radius + spread);
         }
+        if (adjustable)
+            dc.DrawRoundedRectangle(dragSurface, null, face, radius, radius);
         dc.DrawRoundedRectangle(Background, null, face, radius, radius);
         dc.DrawRoundedRectangle(skin.Sheen, skin.Rim, face, radius, radius);
         if (mark >= 0)
@@ -154,6 +159,18 @@ sealed class GlassBorder : Border
             dc.DrawRoundedRectangle(null, new Pen(BorderBrush, 1.6), face, radius, radius);
         else if (glow && IsMouseOver)
             dc.DrawRoundedRectangle(null, new Pen(glowColor, 1), face, radius, radius);
+        if (adjustable && (IsMouseOver || adjusting))
+        {
+            // A quiet two-stroke corner grip, drawn without intercepting input.
+            var grip = new Pen(adjusting ? BorderBrush : glowColor, 1.65);
+            grip.StartLineCap = grip.EndLineCap = PenLineCap.Round;
+            for (int i = 0; i < 2; i++)
+            {
+                double inset = i == 0 ? 8 : 12;
+                dc.DrawLine(grip, new Point(ActualWidth - 18, ActualHeight - inset),
+                            new Point(ActualWidth - inset, ActualHeight - 18));
+            }
+        }
     }
     protected override void OnMouseEnter(MouseEventArgs e)
     {
@@ -416,20 +433,36 @@ partial class Qiyu
         bool fresh = DateTime.Now < expiry;
         if (!fresh)
             launching = false;
-        bool inFooter = launching && launchingText != null;
+        bool arranging = sectionDrag != null && sectionDrag.active;
+        bool inFooter = (launching || arranging) && launchingText != null;
         if (launchingText != null)
         {
             footerText.Visibility = inFooter ? Visibility.Hidden : Visibility.Visible;
             launchingText.Visibility = inFooter ? Visibility.Visible : Visibility.Collapsed;
             if (inFooter)
+            {
+                launchingText.MaxWidth = arranging ? Math.Min(Width * .75, 560) : Math.Min(Width * .46, 360);
                 launchingText.Text = notice;
+            }
         }
         if (toast != null)
         {
             toast.Visibility = fresh && !inFooter ? Visibility.Visible : Visibility.Collapsed;
             if (toast.Visibility == Visibility.Collapsed && toast.HasAnimatedProperties)
                 toast.BeginAnimation(OpacityProperty, null);
-            ((TextBlock)toast.Child).Text = notice;
+            var text = (TextBlock)toast.Child;
+            bool undoable = fresh && !inFooter && notice == undoNotice && history.Count != 0;
+            toast.IsHitTestVisible = undoable;
+            if (text.Text != notice)
+            {
+                text.Text = notice;
+                if (undoable)
+                {
+                    text.Inlines.Clear();
+                    text.Inlines.Add(new System.Windows.Documents.Run(notice.Substring(0, notice.Length - UndoSuffix.Length)));
+                    text.Inlines.Add(new System.Windows.Documents.Run(UndoSuffix) { Foreground = accent });
+                }
+            }
         }
     }
     static readonly string[] outlines = {
@@ -490,6 +523,7 @@ partial class Qiyu
     Border codexButton;
     void LayoutBoard()
     {
+        ClearSectionViews();
         QueueFrost();
         ClearSelection();
         Palette();
@@ -611,7 +645,7 @@ partial class Qiyu
         {
             hint();
             query = search.Text.Trim();
-            setup = false;
+            setup = managing = allItems = false;
             detail = "";
             pages["@"] = 0;
             Draw();
@@ -675,6 +709,7 @@ partial class Qiyu
         Put(top, ci, 0);
         Put(root, top, 0);
         body = new Grid();
+        body.SizeChanged += WorkspaceResized;
         Put(root, body, 1);
         status = T("", 11.5, muted);
         if (!smallScreen)
@@ -706,72 +741,131 @@ partial class Qiyu
         Panel.SetZIndex(toast, 12);
         toast.Margin = new Thickness(0, 0, 0, 6);
         toast.IsHitTestVisible = false;
+        Tap(toast, delegate {
+            if (toast != null && toast.IsHitTestVisible && notice == undoNotice)
+                UndoLayout();
+        });
+        toast.Focusable = false;
         Put(root, toast, 1);
         Status();
         Draw();
     }
-    Border Section(string group, List<Item> data, bool full)
+    GlassBorder Section(string group, List<Item> data, bool full, SectionView view = null)
     {
-        int id = Groups().IndexOf(group);
+        int id = AllGroups().IndexOf(group);
+        var card = Card(null, SectionInset(), 20);
+        card.Margin = new Thickness(7);
+        card.glow = true;
+        card.mark = id;
+        if (id >= 0)
+        {
+            var c = GroupColor(id).Clone();
+            c.Opacity = .72;
+            card.glowColor = c;
+        }
+        if (!full)
+        {
+            view.card = card;
+            Accept(card, group);
+        }
+        card.MouseWheel += (s, e) =>
+        {
+            if (sectionDrag != null)
+            {
+                e.Handled = true;
+                return;
+            }
+            int capacity = full ? FullColumns() * FullRows() : view.columns * view.rows;
+            int total = Math.Max(1, (data.Count + capacity - 1) / capacity);
+            if (total > 1)
+            {
+                TurnPage(full ? "@" + group : group, total, e.Delta < 0 ? 1 : -1);
+                e.Handled = true;
+            }
+        };
+        if (full)
+            card.Child = SectionContent(group, data, null);
+        return card;
+    }
+    int SectionInset()
+    {
+        return Width < 1150 || Height < 720 ? 8 : 12;
+    }
+    int FullColumns()
+    {
+        return Math.Max(1, (int)(Width * .88 / 320));
+    }
+    int FullRows()
+    {
+        return Math.Max(1, (int)((Height * .94 - 257) / 65));
+    }
+    void TurnPage(string key, int total, int delta)
+    {
+        int page = pages.ContainsKey(key) ? Math.Min(pages[key], total - 1) : 0;
+        pages[key] = (page + delta + total) % total;
+        Draw();
+    }
+    DockPanel SectionContent(string group, List<Item> data, SectionView view)
+    {
+        bool full = view == null;
+        int id = AllGroups().IndexOf(group);
+        double width = full ? Width : view.frame.Width;
+        bool narrow = !full && width < 275;
         var box = new DockPanel();
         bool shortScreen = Height < 720;
-        var head = new DockPanel { Height = shortScreen ? 34 : 40, Margin = new Thickness(3, 0, 0, 0) };
+        var head = new DockPanel { Height = shortScreen ? 34 : 40, Margin = new Thickness(3, 0, 0, 0),
+                                  Background = Brushes.Transparent };
         if (full)
             Add(head, Btn("\uE72B", delegate { FocusMode(false); }, "返回", true), Dock.Left);
-        if (id >= 0)
+        if (!narrow && id >= 0)
             Add(head, GroupIcon(id), Dock.Left);
-        else
-            Add(head, Symbol("\uE721", 18, accent), Dock.Left);
-        var title = Readable(T(group == "" ? "搜索结果" : group, Width < 1100 ? 14 : 15, ink, true));
-        title.Margin = new Thickness(10, 0, 1, 0);
-        title.ToolTip = full ? "返回分区" : "展开 " + group;
-        Tap(title, delegate {
-            if (full)
-                FocusMode(false);
-            else
-            {
-                detail = group;
-                Draw();
-            }
-        });
-        int cols = Width >= 1840 ? 5 : Width >= 1300 ? 4 : 3;
-        int rows = Height >= 1020 ? 3 : Height >= 600 ? 2 : 1;
+        else if (id < 0)
+            Add(head, Symbol(allItems ? "\uE80A" : "\uE721", 18, accent), Dock.Left);
+        var title = Readable(T(group == "" ? (allItems ? "全部项目" : "搜索结果") : group,
+                               Width < 1100 || narrow ? 14 : 15, ink, true));
+        title.Margin = new Thickness(narrow ? 1 : 10, 0, 1, 0);
+        title.ToolTip = full ? "返回分区" : group + "  ·  单击展开，拖动移动，右键管理";
         if (full)
-        {
-            cols = Math.Max(1, (int)(Width * .88 / 320));
-            rows = Math.Max(1, (int)((Height * .94 - 257) / 65));
-        }
+            Tap(title, delegate { FocusMode(false); });
+        else
+            EnableSectionKeyboard(title, view.spec);
+        int cols = full ? FullColumns() : view.columns;
+        int rows = full ? FullRows() : view.rows;
         int size = cols * rows;
         string key = full ? "@" + group : group;
         int total = Math.Max(1, (data.Count + size - 1) / size);
         int page = pages.ContainsKey(key) ? Math.Min(pages[key], total - 1) : 0;
-        Action<int> next = n =>
-        {
-            pages[key] = (page + n + total) % total;
-            Draw();
-        };
         var nav = Row();
         if (total > 1)
         {
-            var prev = Btn("\uE76B", delegate { next(-1); }, "上一页", true, Width < 1050 ? 24 : 27);
+            double span = narrow ? 22 : width < 345 ? 24 : 27;
+            var prev = Btn("\uE76B", delegate { TurnPage(key, total, -1); }, "上一页", true, span);
             ((TextBlock)prev.Child).FontSize = 11.5;
             prev.Padding = new Thickness(2, 5, 2, 5);
-            var after = Btn("\uE76C", delegate { next(1); }, "下一页", true, Width < 1050 ? 24 : 27);
+            var after = Btn("\uE76C", delegate { TurnPage(key, total, 1); }, "下一页", true, span);
             ((TextBlock)after.Child).FontSize = 11.5;
             after.Padding = prev.Padding;
             nav.Children.Add(prev);
-            nav.Children.Add(Readable(T((page + 1) + " / " + total, 11.5, muted)));
+            if (width >= 312 || full)
+                nav.Children.Add(Readable(T((page + 1) + " / " + total, 11.5, muted)));
             nav.Children.Add(after);
         }
-        if (!full && Width > 1210)
-            nav.Children.Add(Btn("\uE8A7", delegate {
-                detail = group;
-                Draw();
-            }, "展开全部", true));
+        if (!full)
+        {
+            if (width >= 377)
+                nav.Children.Add(Btn("\uE8A7", delegate { ExpandSection(group); }, "展开全部", true, 30));
+            Border more = null;
+            more = Btn("\uE712", delegate { ShowSectionMenu(view, more); }, "管理「" + group + "」分类栏", true,
+                       narrow ? 25 : 30);
+            more.Padding = new Thickness(3, 5, 3, 5);
+            nav.Children.Add(more);
+            view.header = head;
+            view.tools = nav;
+        }
         Add(head, nav, Dock.Right);
         var titleArea = new DockPanel { LastChildFill = false };
         Add(titleArea, title, Dock.Left);
-        if (Width >= 930 || full)
+        if (width >= 345 || full)
         {
             var n = new Border { Background = well,
                                  CornerRadius = new CornerRadius(8),
@@ -805,24 +899,6 @@ partial class Qiyu
         }
         else
             box.Children.Add(grid);
-        var b = Card(box, Width < 1150 || shortScreen ? 8 : 12, 20);
-        b.Margin = new Thickness(7);
-        b.glow = true;
-        b.mark = id;
-        if (id >= 0)
-        {
-            var c = GroupColor(id).Clone();
-            c.Opacity = .54;
-            b.glowColor = c;
-        }
-        if (group != "" && !full)
-            Accept(b, group);
-        if (total > 1)
-            b.MouseWheel += (s, e) =>
-            {
-                next(e.Delta < 0 ? 1 : -1);
-                e.Handled = true;
-            };
-        return b;
+        return box;
     }
 }

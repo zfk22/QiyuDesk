@@ -69,6 +69,7 @@ partial class Qiyu
                               .Where(x => x != null && !String.IsNullOrWhiteSpace(x.path) &&
                                           (value.custom.Contains(x.group) || basics.Contains(x.group)))
                               .ToList();
+            NormalizeSections(value);
             return value;
         }
     }
@@ -418,7 +419,7 @@ partial class Qiyu
             Watch();
             dirty = true;
         }
-        if (!dirty || locked || Mouse.Captured != null ||
+        if (!dirty || locked || sectionDrag != null || Mouse.Captured != null ||
             DateTime.UtcNow.Ticks - Interlocked.Read(ref changedAt) < TimeSpan.TicksPerMillisecond * 150)
             return;
         dirty = false;
@@ -459,6 +460,7 @@ partial class Qiyu
 #endif
         }
 #if QA_ISOLATED
+        CheckIsolatedArrangement();
         File.WriteAllText(Path.Combine(dir, "state.txt"),
                           hwnd + "|" + (helper == null ? 0 : helper.Id) + "|" + cfg.opacity);
 #endif
@@ -488,6 +490,9 @@ partial class Qiyu
                     "Codex visible " + (codexButton != null && codexButton.IsVisible && Codex != null &&
                                         cache.ContainsKey(IconKey(Codex))),
                     "Items " + items.Count,
+                    "Visible sections " + views.Count,
+                    "Removed sections " + cfg.sections.Count(s => s.removed),
+                    "Layout bounds valid " + views.All(v => InsideWorkspace(v.frame, Workspace())),
                     "Pins " + cfg.pins.Count,
                     "Saved opacity " + cfg.opacity,
                     "Toolbar transparency " + Math.Round(100 * (1 - toolsSkin.Body.Opacity)),

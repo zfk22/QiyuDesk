@@ -4,6 +4,14 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## [v1.6.0 · 分类栏自由布局](https://github.com/zfk22/QiyuDesk/releases/tag/v1.6.0)
+
+2026-12-14 10:10:48 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.6.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.6.0/QiyuDesk-1.6.0-Windows-x64.zip) · [与 v1.5.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.5.0...v1.6.0)
+
+- 拖动标题移动分类栏，拖动四边或四角改变尺寸。支持吸附、交换和图标重新排版。
+- 删除分类栏只改变视图，文件仍可搜索。通过撤销或分类管理页恢复。
+- 分区和紧凑两种布局独立保存位置与尺寸，并适配不同的工作区大小。
+
 ## [v1.5.0 · 右键打开方式与全局透明度](https://github.com/zfk22/QiyuDesk/releases/tag/v1.5.0)
 
 2026-12-14 09:25:20 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.5.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.5.0/QiyuDesk-1.5.0-Windows-x64.zip) · [与 v1.4.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.4.0...v1.5.0)
@@ -49,6 +57,7 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
+| [v1.6.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.6.0) | `3224f1fefb431bfb3c38d06b64d849de7bd7dd88f50b55f5b3b04285edab5485` |
 | [v1.5.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.5.0) | `16c66cbcf5a0d56315fb2d23b2a310e5f23236a8f57fc69aa24c55719958a16c` |
 | [v1.4.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.4.0) | `c3cd5384da487c129622cc143f4ef18bcd82e96a10cd9fc0591798bf6725891e` |
 | [v1.3.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.3.0) | `44f5213b4982253914db14a87b5a21e6d07c93f7b84e26c2e28e30a3b6a80f5f` |

@@ -685,6 +685,7 @@ partial class Qiyu
                     FrostChecks();
                     SyncChecks();
                     LayerChecks();
+                    LayoutChecks();
                     Settings();
                     Shot("settings");
                     FocusMode(false);

@@ -46,9 +46,15 @@ function New-TestSurface{
 function Read-TestState {
  try{ $s=[IO.File]::ReadAllText($stateFile).Split('|');if($s.Count -ne 3){return @('0','0','0')};return $s }catch{return @('0','0','0')}
 }
-function Start-TestProcess{
+function Read-Arrangement {
+ $result=Join-Path $qa ("arrangement-"+$current.Id+".txt")
+ if(Test-Path -LiteralPath $result){return [IO.File]::ReadAllText($result)}
+ return ''
+}
+function Start-TestProcess([switch]$Arrange){
  [IO.File]::WriteAllText($stateFile,"0|0|0")
- $script:current=Start-Process -FilePath $exe -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
+ $extraArgs=if($Arrange){'--arrange-test'}else{'--qa'}
+ $script:current=Start-Process -FilePath $exe -ArgumentList $extraArgs -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
  Require-State 'app started' { (Read-TestState)[0] -ne '0' -and !$current.HasExited }
 }
 function Exit-TestProcess{
@@ -74,7 +80,9 @@ try{
  Require-State 'duplicate login does not pop up existing panel' {!(Test-Path (Join-Path $qa 'awake.txt'))}
  Exit-TestProcess
  Require-State 'login shutdown restores icon layer' {Test-Visible $surf1}
- Start-TestProcess
+ Start-TestProcess -Arrange
+ Require-State 'resized and deleted categories saved by a running process' {(Read-Arrangement) -match '^5\|True\|[0-9]'}
+ $arrangement=Read-Arrangement
  Require-State 'icon layer hidden' {!(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0}
  $second=Start-Process -FilePath $exe -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
  Require-State 'duplicate exits and signals original' {$second.HasExited -and (Test-Path (Join-Path $qa 'awake.txt'))}
@@ -82,10 +90,12 @@ try{
  Require-State 'icons restored after normal exit' {Test-Visible $surf1}
  Start-TestProcess
  Require-State 'hidden again after relaunch with opacity retained' {!(Test-Visible $surf1) -and (Read-TestState)[2] -eq '63'}
+ Require-State 'fresh process restored deletion, position and dimensions' {(Read-Arrangement) -eq $arrangement}
  $current.Kill()
  Require-State 'guard restored after main crash' {$current.HasExited -and (Test-Visible $surf1)}
  Start-TestProcess
  Require-State 'ready for guard loss' {!(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0}
+ Require-State 'saved placement survives an unexpected exit' {(Read-Arrangement) -eq $arrangement}
  $helperID=[int](Read-TestState)[1]
  $guard=Get-Process -Id $helperID
  if($guard.Path -ne $exe){throw 'Unexpected child process'}

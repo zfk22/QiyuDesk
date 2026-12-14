@@ -161,10 +161,14 @@ partial class Qiyu
         bool pin = cfg.pins.Contains(i.path, StringComparer.OrdinalIgnoreCase);
         m.Items.Add(CommandItem(pin ? "取消固定" : "固定到常用栏", pin ? "\uE77A" : "\uE718",
                                 delegate { Pin(i, !pin); }));
-        var sub = CommandItem("归入分区", "\uE80A", null);
-        m.Items.Add(sub);
-        foreach (var g in Groups())
-            sub.Items.Add(CommandItem(g, g == i.group ? "\uE73E" : null, delegate { Move(i, g); }, accent));
+        var destinations = Groups();
+        if (destinations.Count != 0)
+        {
+            var sub = CommandItem("归入分区", "\uE80A", null);
+            m.Items.Add(sub);
+            foreach (var g in destinations)
+                sub.Items.Add(CommandItem(g, g == i.group ? "\uE73E" : null, delegate { Move(i, g); }, accent));
+        }
         m.Items.Add(CommandItem("恢复自动分类", "\uE72C", delegate { Move(i, null); }));
         SplitMenu(m);
         m.Items.Add(CommandItem("打开所在位置", "\uE838", delegate { Explore(i.path, true); }));
