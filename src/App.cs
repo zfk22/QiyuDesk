@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -42,7 +42,7 @@ public class Config
     public List<Rule> rules = new List<Rule>();
     public bool compact = true, showCodex = true, doubleBlank = true;
     public bool autoDesk, light, single, initialized;
-    public int opacity = 86, frost = 92;
+    public int opacity = 86, frost = 30;
 }
 partial class Qiyu : Window
 {
@@ -790,79 +790,6 @@ partial class Qiyu : Window
         Draw();
         Tell("已归入「" + i.group + "」 · 文件位置未改变");
     }
-    void Open(Item i, Border source = null)
-    {
-        if (!CanLaunch(i.path, DateTime.UtcNow))
-            return;
-        if (activeDesk)
-        {
-            requestedFront = false;
-            SettlePanel();
-        }
-        if (activeDesk && cfg.compact && detail != "")
-            FocusMode(false);
-        ShowLaunch(i, source);
-        // Let the press and launch indication reach the compositor before ShellExecute.
-        Dispatcher.BeginInvoke(
-            DispatcherPriority.Background, new Action(delegate {
-                if (closing)
-                    return;
-                try
-                {
-                    HandOff(delegate {
-                        RunShell(new ProcessStartInfo(
-                            i.path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(i.path) });
-                    });
-                    if (!activeDesk)
-                        HidePanel();
-                }
-                catch (Exception e)
-                {
-                    recentOpen = "";
-                    launching = false;
-                    expiry = DateTime.MinValue;
-                    Status();
-                    MessageBox.Show(this, e.Message, "无法打开 " + i.Display);
-                }
-            }));
-    }
-    void Menu(Item i, Border b)
-    {
-        var m = new ContextMenu { FontSize = 14, Padding = new Thickness(4) };
-        Action<ItemsControl, string, Action> add = (parent, label, action) =>
-        {
-            var mi = new MenuItem { Header = label, Padding = new Thickness(9, 5, 12, 5) };
-            mi.Click += delegate
-            {
-                action();
-            };
-            parent.Items.Add(mi);
-        };
-        add(m, "打开", delegate { Open(i, b); });
-        bool pin = cfg.pins.Contains(i.path, StringComparer.OrdinalIgnoreCase);
-        add(m, pin ? "取消固定" : "固定到常用栏", delegate { Pin(i, !pin); });
-        var sub = new MenuItem { Header = "归入分区" };
-        m.Items.Add(sub);
-        foreach (var g in Groups())
-            add(sub, (g == i.group ? "✓  " : "    ") + g, delegate { Move(i, g); });
-        add(m, "恢复自动分类", delegate { Move(i, null); });
-        add(m, "打开所在位置", delegate { Explore(i.path, true); });
-        add(m, "复制完整路径", delegate {
-            try
-            {
-                Clipboard.SetText(i.path);
-                Tell("已复制路径");
-            }
-            catch
-            {
-                Tell("剪贴板忙，请重试");
-            }
-        });
-        m.PlacementTarget = b;
-        m.Placement = PlacementMode.MousePoint;
-        m.IsOpen = true;
-    }
-
     bool ShouldLaunch(bool small, int count)
     {
         return (small || cfg.single) ? count == 1 : count == 2;

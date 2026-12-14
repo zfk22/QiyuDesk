@@ -490,6 +490,11 @@ partial class Qiyu
                     "Items " + items.Count,
                     "Pins " + cfg.pins.Count,
                     "Saved opacity " + cfg.opacity,
+                    "Toolbar transparency " + Math.Round(100 * (1 - toolsSkin.Body.Opacity)),
+                    "Synchronized surfaces " + (Math.Abs(toolsSkin.Body.Opacity - surface.Body.Opacity) < .001),
+                    "All glass aligned " +
+                        (frost != null && frost.Visible &&
+                         frost.MatchesOpacity(cfg.frost / 100f * Math.Min(1, cfg.opacity / 25f))),
                     "Slider transparency " + (quickSlider == null ? "hidden" : quickSlider.Value.ToString()),
                     "Pending icons " + waiting.Count,
                     "Blank gesture " + mouseReady,

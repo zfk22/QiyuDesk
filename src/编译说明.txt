@@ -1,4 +1,4 @@
-﻿栖屿桌面 1.4  ·  Windows x64
+﻿栖屿桌面 1.5  ·  Windows x64
 
 编译
 将压缩包完整解压到单独的可写目录。在此目录打开 PowerShell，运行 .\build.ps1，即可在同目录生成 Qiyu.exe。
@@ -8,12 +8,14 @@
 文件
 • Gestures.cs 负责双击配对、空白区域判断和隐藏状态。桌面模式中使用鼠标原始输入，面板内使用 WPF 路由事件。
 • App.cs 负责应用生命周期、扫描、分类、搜索、拖动和常用栏。
+• ItemMenu.cs 生成分区、列表、搜索、常用栏和独立入口共用的右键菜单。ShellActions.cs 读取快捷方式的目标类别，用 SHOpenWithDialog 处理打开方式，用 ShellExecuteExW 的 runas 调用系统管理员操作。
+• 普通软件快捷方式由 Windows 直接处理原链接，以保留参数与工作目录。通过 Explorer 打开已打包应用的入口只传递单一的 AppsFolder 标识。取消后不改用普通权限重试。
 • Desk.cs 封装 Windows 桌面图标层定位、恢复和窗口顺序。
 • Layering.cs 让桌面模式面板在启动应用前后回到桌面。应用进程、登录窗口和资源管理器的层级均交由 Windows 管理。
 • Feedback.cs 处理按下、选中、回弹、常用栏的启动亮条和防重复启动。关闭系统动画时保留状态描边和提示文字。
 • Frost.cs 使用 Windows.UI.Composition 合成独立圆角蒙版。雾化窗口不接收激活或鼠标输入。Windows 10 使用本机合成接口，Windows 11 使用主机背景画刷属性。未启用系统透明效果、高对比度、远程桌面或接口不可用时回退到渐变半透明。
 • Reliability.cs 负责异步图标读取、文件监听、配置保存及恢复、桌面重连。
-• Visuals.cs 绘制面板材质、顶栏与分区。Preferences.cs 和 Theme.xaml 提供设置与透明度交互。
+• Visuals.cs 让顶栏、分区、常用栏和状态栏共用一个透明度百分比。Frost.cs 同步控制所有圆角区域的雾化。仅给滑杆轨道补充局部底色，保持文字和图标不透明。Preferences.cs 和 Theme.xaml 提供滑杆、菜单与设置。
 • Diagnostics.cs 为独立测试入口，logo.ico 是程序图标。系统应用图标按本机实际安装读取。
 • Codex.lnk 位于桌面时会显示独立入口。支持从 %LOCALAPPDATA%\QiyuDesk\icons\ 读取本机 Codex.png 或 Codex.ico，缺少时使用系统提供的图标。源码包不带第三方应用图标。
 
@@ -23,5 +25,6 @@
 • 在空白测试目录内运行编译结果，传入 --test --stress。可验证窗口顺序、常用栏按压效果、圆角雾化、双滑杆、分类、隐藏恢复和配置保存。测试进程会读本机桌面，生成 testdata、PNG 和 pass.log。如失败请检查 error.log。测试文件操作仅在模拟目录中进行，界面预览图可能包含本机文件名，请勿随意公开。
 • 运行 .\verify.ps1 会编译专用的 QA_ISOLATED 测试副本。它在独立目录和屏幕外测试窗口里进行早于桌面的登录启动、正常退出、异常恢复、重复启动和桌面窗口替换测试。不要使用该副本作为日常桌面。
 • 在程序尚未运行时，通过 --verify-start 启动正式版，约 5 秒后可查看 %LOCALAPPDATA%\QiyuDesk\last-start.txt 的状态。
+• 测试模式在调用系统前拦截选择应用和管理员请求，使用临时目录的快捷方式验证菜单、参数、重入和取消处理，不弹权限框。另会采样四个顶栏面板和两个底栏面板，检查 0%、50%、77% 和 100% 的显示效果。
 • 个人布局与测试截图都不包含在源码中。正式版登录启动命令为带引号的 exe 完整路径加 --startup，注册在当前用户的 Run 项，值名 QiyuDesk。
 

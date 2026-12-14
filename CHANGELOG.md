@@ -4,6 +4,14 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## [v1.5.0 · 右键打开方式与全局透明度](https://github.com/zfk22/QiyuDesk/releases/tag/v1.5.0)
+
+2026-12-14 09:25:20 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.5.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.5.0/QiyuDesk-1.5.0-Windows-x64.zip) · [与 v1.4.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.4.0...v1.5.0)
+
+- 按项目类型显示“打开方式…”和“以管理员身份运行”，交由 Windows 处理选择和授权。
+- 让时钟、搜索、工具栏、分区、常用栏和状态栏使用相同的透明度设置。滑杆轨道保留底色。
+- 新建配置的雾化默认值从 92% 调低到 30%。这一版起保留了可跨电脑试用的便携包。
+
 ## [v1.4.0 · 窗口层级、点击反馈与毛玻璃](https://github.com/zfk22/QiyuDesk/releases/tag/v1.4.0)
 
 2026-12-14 03:26:20 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.4.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/QiyuDesk-1.4.0-Windows-x64.zip) · [与 v1.3.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.3.0...v1.4.0)
@@ -41,6 +49,7 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
+| [v1.5.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.5.0) | `16c66cbcf5a0d56315fb2d23b2a310e5f23236a8f57fc69aa24c55719958a16c` |
 | [v1.4.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.4.0) | `c3cd5384da487c129622cc143f4ef18bcd82e96a10cd9fc0591798bf6725891e` |
 | [v1.3.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.3.0) | `44f5213b4982253914db14a87b5a21e6d07c93f7b84e26c2e28e30a3b6a80f5f` |
 | [v1.2.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.2.0) | `805155e960f40e091681e445dab0f67b00dfe0cd94f873e823c84b99fa395e9b` |

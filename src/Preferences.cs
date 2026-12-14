@@ -41,8 +41,8 @@ partial class Qiyu
                              Background = B(cfg.light ? "#35133555" : "#48D9EDF9"),
                              Width = width,
                              ToolTip = isMist ? "向右拖动让框内壁纸更柔和，拉到最左端关闭雾化"
-                                              : "向右拖动让分区更透明，方向键每次调 1%" };
-        AutomationProperties.SetName(s, isMist ? "背景雾化" : "分区透明度");
+                                              : "同步调节顶栏、分区、常用栏和状态栏，方向键每次调 1%" };
+        AutomationProperties.SetName(s, isMist ? "背景雾化" : "桌面面板透明度");
         AutomationProperties.SetHelpText(s, isMist ? "向右更柔和，向左更清晰" : "向右更透明，向左更实");
         s.ValueChanged += (sender, e) =>
         {
@@ -192,7 +192,7 @@ partial class Qiyu
         var head = new DockPanel { Margin = new Thickness(2, 0, 0, 15) };
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.4", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.5", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -215,7 +215,7 @@ partial class Qiyu
         var bar = new DockPanel { Margin = new Thickness(4, 0, 5, 0) };
         settingText = T((100 - cfg.opacity) + "%", 15, accent, true);
         Add(bar, settingText, Dock.Right);
-        bar.Children.Add(T("分区透明度", 15, ink, true));
+        bar.Children.Add(T("桌面面板透明度", 15, ink, true));
         stack.Children.Add(bar);
         settingSlider = SliderControl(double.NaN);
         settingSlider.Margin = new Thickness(1, 4, 1, 0);

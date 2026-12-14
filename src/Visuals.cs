@@ -172,6 +172,7 @@ partial class Qiyu
 {
     Brush line, soft, well, action, actionInk;
     GlassSkin surface, toolsSkin, prefsSkin;
+    SolidColorBrush sliderBacking;
     DropShadowEffect shadow;
 
     Border toast;
@@ -209,6 +210,7 @@ partial class Qiyu
         well = B(cfg.light ? "#180A3756" : "#45061221");
         surface = new GlassSkin(cfg.light);
         toolsSkin = new GlassSkin(cfg.light);
+        sliderBacking = new SolidColorBrush(cfg.light ? Color.FromRgb(242, 247, 252) : Color.FromRgb(17, 30, 44));
         prefsSkin = new GlassSkin(cfg.light);
         prefsSkin.Set(.985);
         Tint();
@@ -219,8 +221,15 @@ partial class Qiyu
     }
     void Tint()
     {
-        surface.Set(cfg.opacity / 100.0);
-        toolsSkin.Set(Math.Max(cfg.frost > 0 ? .65 : .76, cfg.opacity / 100.0));
+        // One value drives every desktop surface. Leave the content fully
+        // opaque, including the slider, the clock and the file icons.
+        double value = cfg.opacity / 100.0;
+        surface.Set(value);
+        toolsSkin.Set(value);
+        // Only the slider track has a local contrast floor. Its background
+        // composites with the toolbar instead of darkening the whole bar.
+        double floor = cfg.frost > 0 ? .65 : .76;
+        sliderBacking.Opacity = value >= floor ? 0 : (floor - value) / (1 - value);
         SetFrostStrength();
     }
     Brush GroupColor(int id)
@@ -263,8 +272,25 @@ partial class Qiyu
     {
         return Shell(child, pad, radius, surface);
     }
+    void AddChromeContrast(UIElement child)
+    {
+        if (child is TextBlock || child is TextBox)
+        {
+            if (child.Effect == null)
+                child.Effect = shadow;
+            return;
+        }
+        var group = child as Panel;
+        if (group != null)
+            foreach (UIElement next in group.Children)
+                AddChromeContrast(next);
+        var border = child as Border;
+        if (border != null && border.Child != null)
+            AddChromeContrast(border.Child);
+    }
     GlassBorder Chrome(UIElement child, int pad = 0, int radius = 17)
     {
+        AddChromeContrast(child);
         return Shell(child, pad, radius, toolsSkin);
     }
     StackPanel Row()
@@ -608,8 +634,13 @@ partial class Qiyu
             else
                 adj.Children.Add(Symbol("\uE793", 15, muted));
             quickSlider = SliderControl(Width >= 1390 ? 116 : Width >= 1190 ? 94 : 76);
-            quickSlider.Margin = new Thickness(6, 0, 0, 0);
-            adj.Children.Add(quickSlider);
+            var adjust = new Grid { Margin = new Thickness(6, 0, 0, 0) };
+            Put(adjust,
+                new Border { Height = 25, CornerRadius = new CornerRadius(9), Background = sliderBacking,
+                             IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center },
+                0);
+            Put(adjust, quickSlider, 0);
+            adj.Children.Add(adjust);
             quickText = T((100 - cfg.opacity) + "%", 12, accent, true);
             quickText.Width = 38;
             quickText.TextAlignment = TextAlignment.Center;

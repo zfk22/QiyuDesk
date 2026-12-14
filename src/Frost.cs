@@ -128,7 +128,6 @@ sealed class FrostLayer : IDisposable
         public Wuc.SpriteVisual sprite;
         public Wuc.CompositionRoundedRectangleGeometry geo;
         public Wuc.CompositionGeometricClip clip;
-        public bool toolbar;
         public void Dispose()
         {
             if (sprite != null)
@@ -176,17 +175,24 @@ sealed class FrostLayer : IDisposable
         target.Root = root;
         back = compositor.CreateHostBackdropBrush();
     }
+    internal bool MatchesOpacity(float value)
+    {
+        for (int i = 0; i < count; i++)
+            if (Math.Abs(shapes[i].sprite.Opacity - value) > .001f)
+                return false;
+        return count > 0;
+    }
     public void Strength(int strength, int opacity)
     {
         float fraction = Math.Min(1, Math.Max(0, strength / 100f));
-        float cards = fraction * Math.Min(1, opacity / 25f);
+        float glass = fraction * Math.Min(1, opacity / 25f);
         for (int i = 0; i < count; i++)
         {
             var sh = shapes[i];
-            sh.sprite.Opacity = sh.toolbar ? fraction : cards;
+            sh.sprite.Opacity = glass;
         }
     }
-    public void Layout(IntPtr panel, List<GlassBorder> frames, GlassSkin toolbar, int strength, int opacity)
+    public void Layout(IntPtr panel, List<GlassBorder> frames, int strength, int opacity)
     {
         Bounds r;
         if (!GetWindowRect(panel, out r))
@@ -214,7 +220,6 @@ sealed class FrostLayer : IDisposable
                 root.Children.InsertAtTop(obj.sprite);
             }
             var slot = shapes[count++];
-            slot.toolbar = b.skin == toolbar;
             float radius = (float)Math.Max(
                 0, Math.Min(Math.Min(sx, sy) / 2, b.CornerRadius.TopLeft * sx / b.ActualWidth) - .5);
             var size = new Vector2(sx - 1, sy - 1);
@@ -294,7 +299,7 @@ partial class Qiyu
     {
         get {
             return !closing && IsVisible && !gestureHidden && WindowState != WindowState.Minimized &&
-                   cfg.frost > 0 && hwnd != IntPtr.Zero;
+                   cfg.frost > 0 && cfg.opacity > 0 && hwnd != IntPtr.Zero;
         }
     }
     void CollectGlass(FrameworkElement element, List<GlassBorder> list)
@@ -370,7 +375,7 @@ partial class Qiyu
                                            frost = new FrostLayer();
                                            frost.Start();
                                        }
-                                       frost.Layout(hwnd, cards, toolsSkin, cfg.frost, cfg.opacity);
+                                       frost.Layout(hwnd, cards, cfg.frost, cfg.opacity);
                                    }
                                    catch (Exception e)
                                    {

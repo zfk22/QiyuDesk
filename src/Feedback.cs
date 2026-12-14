@@ -115,11 +115,13 @@ partial class Qiyu
     ActionTile selectedTile;
     string recentOpen = "";
     DateTime recentOpenTime;
-    bool CanLaunch(string path, DateTime now)
+    OpenMode recentMode;
+    bool CanLaunch(string path, DateTime now, OpenMode mode = OpenMode.Normal)
     {
-        if (PathEqual(path, recentOpen) && now >= recentOpenTime &&
+        if (mode == recentMode && PathEqual(path, recentOpen) && now >= recentOpenTime &&
             (now - recentOpenTime).TotalMilliseconds < 650)
             return false;
+        recentMode = mode;
         recentOpen = path;
         recentOpenTime = now;
         return true;
@@ -271,7 +273,7 @@ partial class Qiyu
             }
         };
     }
-    void ShowLaunch(Item item, Border source)
+    void ShowLaunch(Item item, Border source, OpenMode mode = OpenMode.Normal)
     {
         var tile = source as ActionTile;
         if (tile != null)
@@ -288,12 +290,15 @@ partial class Qiyu
             };
             end.Start();
         }
-        LaunchNotice(item.Display);
+        LaunchNotice(item.Display, mode);
     }
-    void LaunchNotice(string title)
+    void LaunchNotice(string title, OpenMode mode = OpenMode.Normal)
     {
         launching = true;
-        notice = "正在打开   " + title;
+        notice = (mode == OpenMode.ChooseApp       ? "选择打开方式   "
+                  : mode == OpenMode.Administrator ? "请求管理员权限   "
+                                                   : "正在打开   ") +
+                 title;
         expiry = DateTime.Now.AddMilliseconds(1350);
         Status();
         if (toast != null)

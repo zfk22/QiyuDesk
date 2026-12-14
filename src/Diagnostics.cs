@@ -202,12 +202,16 @@ partial class Qiyu
     void LayerChecks()
     {
 #if !QA_ISOLATED
-        var list = Desk.List();
-        if (list == IntPtr.Zero)
-        {
-            results.Add("SKIP Explorer unavailable");
-            return;
-        }
+        // A real desktop may already have a live Qiyu instance maintaining
+        // the bottom slot. Give this test its own offscreen shell boundary.
+        var host = new Window { Left = -22700,
+                                Top = -21000,
+                                Width = 530,
+                                Height = 420,
+                                ShowInTaskbar = false,
+                                ShowActivated = false,
+                                ResizeMode = ResizeMode.NoResize,
+                                WindowStyle = WindowStyle.None };
         var fixture = new Window { Left = -21000,
                                    Top = -20000,
                                    Width = 280,
@@ -220,8 +224,12 @@ partial class Qiyu
         var oldForeground = Desk.GetForegroundWindow();
         try
         {
+            host.Show();
+            IntPtr list = new WindowInteropHelper(host).Handle;
             fixture.Show();
             IntPtr login = new WindowInteropHelper(fixture).Handle;
+            Check("test host below popup",
+                  PlaceFixture(list, login, 0, 0, 0, 0, flags) && Desk.Ahead(login, list));
             watched = list;
             activeDesk = true;
             requestedFront = true;
@@ -272,6 +280,7 @@ partial class Qiyu
             requestedFront = false;
             StopLaunchWatch();
             fixture.Close();
+            host.Close();
         }
 #endif
     }
@@ -294,6 +303,7 @@ partial class Qiyu
         results.Add("Rounded masks " + frost.Count);
         Check("six sections and dock masks", frost.Count >= 9);
         IntPtr layer = frost.Handle;
+        int savedMist = cfg.frost;
         SetMist(0);
         Pump(30);
         Check("zero frost disables native layer", !frost.Visible);
@@ -322,12 +332,334 @@ partial class Qiyu
         FlushChanges();
         Check("mist slider saves independently",
               cfg.frost == 64 && cfg.opacity == a && ReadConfig(file).frost == 64 && mistText.Text == "64%");
-        SetMist(92);
+        SetMist(savedMist);
         FlushChanges();
         FocusMode(false);
         Pump(80);
         Check("after scrubbing one layer remains", frost.Under(hwnd) && frost.Handle == layer);
 #endif
+    }
+    static void MakeTestShortcut(string file, string target, string args)
+    {
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+        object link = null;
+        try
+        {
+            link = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod,
+                                                null, shell, new object[] { file });
+            Action<string, string> set = (name, value) => link.GetType().InvokeMember(
+                name, System.Reflection.BindingFlags.SetProperty, null, link, new object[] { value });
+            set("TargetPath", target);
+            if (!string.IsNullOrEmpty(args))
+                set("Arguments", args);
+            set("WorkingDirectory", Path.GetDirectoryName(target));
+            link.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, link, null);
+        }
+        finally
+        {
+            if (link != null)
+                Marshal.FinalReleaseComObject(link);
+            Marshal.FinalReleaseComObject(shell);
+        }
+    }
+    static Item MockItem(string path)
+    {
+        return new Item { path = path, name = Path.GetFileName(path), folder = Directory.Exists(path),
+                          group = "文档与资料", time = File.GetLastWriteTime(path) };
+    }
+    static MenuItem FindAction(ContextMenu m, string title)
+    {
+        return m.Items.OfType<MenuItem>().FirstOrDefault(x => Equals(x.Header, title));
+    }
+    static void ClickAction(ContextMenu menu, OpenMode mode)
+    {
+        var command = FindAction(menu, OpenLabel(mode));
+        if (command == null)
+            throw new InvalidOperationException("Missing command " + mode);
+        command.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, command));
+    }
+    void MenuPicture(ContextMenu menu, string name)
+    {
+        menu.Visibility = Visibility.Visible;
+        menu.ApplyTemplate();
+        menu.Measure(new Size(510, 640));
+        menu.Arrange(new Rect(new Point(0, 0), menu.DesiredSize));
+        menu.UpdateLayout();
+        if (menu.ActualHeight < 110 || menu.ActualWidth < 180)
+            throw new InvalidOperationException("menu size " + menu.RenderSize);
+        var bmp =
+            new RenderTargetBitmap((int)Math.Ceiling(menu.ActualWidth * 1.5),
+                                   (int)Math.Ceiling(menu.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32);
+        bmp.Render(menu);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using (var file = File.Create(name + ".png")) enc.Save(file);
+        foreach (var child in menu.Items.OfType<MenuItem>())
+        {
+            if (child.ActualHeight < 28 || child.ActualWidth < 150)
+                throw new InvalidOperationException("menu row " + child.Header + " " + child.RenderSize);
+        }
+    }
+    void MenuChecks()
+    {
+        string tmp = Path.Combine(dir, "menu-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        string doc = Path.Combine(tmp, "测试 文档 & #1.txt");
+        File.WriteAllText(doc, "local test");
+        string docLink = Path.Combine(tmp, "文件 链接.lnk"), appLink = Path.Combine(tmp, "程序 链接.lnk");
+        string folderLink = Path.Combine(tmp, "目录.lnk");
+        MakeTestShortcut(docLink, doc, "");
+        MakeTestShortcut(appLink, exe, "--test");
+        MakeTestShortcut(folderLink, tmp, "");
+        var app = MockItem(exe);
+        var fileItem = MockItem(doc);
+        var target = ShellTarget.Describe(MockItem(appLink));
+        Check("shortcut preserves original link for runas",
+              PathEqual(target.TargetPath, exe) && target.AdminItem == appLink && target.ChoiceFile == null);
+        var link = ShellTarget.Describe(MockItem(docLink));
+        Check("file shortcut selects the document", link.ChoiceFile == doc && link.AdminItem == null);
+        var folder = ShellTarget.Describe(MockItem(folderLink));
+        Check("folder link has no invalid verbs", folder.AdminItem == null && folder.ChoiceFile == null);
+        Check("namespace app accepts a single identity",
+              ShellTarget.AppIdentity(@"""shell:AppsFolder\Package_123!App""") != null &&
+                  ShellTarget.AppIdentity(@"shell:AppsFolder\Package_123!App -bad") == null);
+        var itemMenu = ItemMenu(fileItem, null);
+        var appMenu = ItemMenu(app, null);
+        Check("documents offer Open With and no elevation",
+              FindAction(itemMenu, "打开方式…") != null && FindAction(itemMenu, "以管理员身份运行") == null);
+        Check("exe offers elevation and no file picker",
+              FindAction(appMenu, "以管理员身份运行") != null && FindAction(appMenu, "打开方式…") == null);
+        var dual = ItemMenu(MockItem(Path.Combine(tmp, "示例.CMD")), null);
+        Check("editable command files offer both commands",
+              FindAction(dual, "打开方式…") != null && FindAction(dual, "以管理员身份运行") != null);
+        foreach (string name in new[] { tmp, Path.Combine(tmp, "文件.url"), Path.Combine(tmp, "链接.lnk") })
+        {
+            var cm = ItemMenu(MockItem(name), null);
+            if (FindAction(cm, "以管理员身份运行") != null || FindAction(cm, "打开方式…") != null ||
+                FindAction(cm, "打开") == null)
+                throw new InvalidOperationException("invalid action target");
+        }
+        Check("folders, URL links and missing links retain normal open", true);
+        Check("original menu retained", FindAction(itemMenu, "固定到常用栏") != null &&
+                                            FindAction(itemMenu, "归入分区").Items.Count == Groups().Count &&
+                                            FindAction(itemMenu, "打开所在位置") != null &&
+                                            FindAction(itemMenu, "复制完整路径") != null);
+        MenuPicture(itemMenu, "menu-file");
+        MenuPicture(appMenu, "menu-app");
+        MenuPicture(dual, "menu-dual");
+        cfg.light = true;
+        Palette();
+        MenuPicture(ItemMenu(app, null), "menu-light");
+        cfg.light = false;
+        Palette();
+        LayoutBoard();
+        Ready();
+        Check("dark and light menu layout", true);
+        var proc = SystemOpen.Administrator(hwnd, appLink);
+        var openAs = SystemOpen.Picker(doc);
+        Check("native runas request is explicit and unmodified",
+              proc.Verb == "runas" && proc.Owner == hwnd && proc.File == appLink && proc.Parameters == null &&
+                  proc.Mask == 12 && proc.Size == 112);
+        Check("picker uses single-file execution", openAs.Flags == 4 && openAs.File == doc &&
+                                                       openAs.Class == null &&
+                                                       Marshal.SizeOf(typeof(SystemOpen.OpenAsInfo)) == 24);
+        Check("UAC cancel distinguished from permission denied",
+              SystemOpen.Cancelled(new System.ComponentModel.Win32Exception(1223)) &&
+                  !SystemOpen.Cancelled(new System.ComponentModel.Win32Exception(5)));
+        int cancelled = 0;
+        foreach (int hr in new[] { 1, unchecked((int)0x800704C7), unchecked((int)0x80004004) })
+        {
+            try
+            {
+                SystemOpen.CheckPickerResult(hr);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled++;
+            }
+        }
+        Check("picker cancellation codes", cancelled == 3);
+        var old = File.ReadAllText(file);
+        string got = null;
+        int calls = 0;
+        OpenMode selected = OpenMode.Normal;
+        testOpen = delegate(IntPtr owner, OpenMode action, string path)
+        {
+            if (owner != hwnd || !locked)
+                throw new InvalidOperationException("owner not ready");
+            calls++;
+            got = path;
+            selected = action;
+            if (action == OpenMode.Administrator)
+                throw new System.ComponentModel.Win32Exception(1223);
+            SystemOpen.CheckPickerResult(unchecked((int)0x800704C7));
+        };
+        try
+        {
+            var tile = (ActionTile)Tile(fileItem, false);
+            var row = (ActionTile)Tile(MockItem(docLink), false, true);
+            var pinned = (ActionTile)Tile(MockItem(appLink), true);
+            ClickAction(ItemMenu(tile.Entry, tile), OpenMode.ChooseApp);
+            Pump(148);
+            Check("section picker routes and cancels cleanly", calls == 1 && selected == OpenMode.ChooseApp &&
+                                                                   got == doc && !launching && !locked &&
+                                                                   tile.Flash == 0);
+            ClickAction(ItemMenu(row.Entry, row), OpenMode.ChooseApp);
+            Pump(125);
+            Check("list picker uses the actual document",
+                  calls == 2 && selected == OpenMode.ChooseApp && got == doc && !locked);
+            var pm = ItemMenu(pinned.Entry, pinned);
+            ClickAction(pm, OpenMode.Administrator);
+            ClickAction(pm, OpenMode.Administrator);
+            Pump(138);
+            Check("dock elevation dispatches once and cancels safely",
+                  calls == 3 && selected == OpenMode.Administrator && got == appLink && !locked && !launching &&
+                      recentOpen == "");
+            ClickAction(pm, OpenMode.Administrator);
+            Pump(110);
+            Check("retry allowed after UAC cancellation", calls == 4);
+            if (Codex != null && codexButton != null)
+            {
+                var special = ActionsFor(Codex);
+                if (special.AdminItem != null)
+                {
+                    ClickAction(ItemMenu(Codex, codexButton), OpenMode.Administrator);
+                    Pump(135);
+                    Check(
+                        "Codex entry uses correct app identity",
+                        calls == 5 && got == special.AdminItem && selected == OpenMode.Administrator &&
+                            (!special.TargetPath.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) ||
+                             got.StartsWith("shell:AppsFolder", StringComparison.OrdinalIgnoreCase)));
+                }
+            }
+            int before = calls;
+            MakeTestShortcut(appLink, doc, "");
+            ClickAction(pm, OpenMode.Administrator);
+            Pump(135);
+            Check("retargeted link cannot reuse prior elevated action",
+                  calls == before && !locked && notice.Contains("更新"));
+            Check("actions preserve preferences", old == File.ReadAllText(file));
+            int elevated = 0, choices = 0, links = 0;
+            var sw = Stopwatch.StartNew();
+            foreach (var item in items)
+            {
+                var a = ActionsFor(item);
+                if (a.ChoiceFile != null)
+                    choices++;
+                if (a.AdminItem != null)
+                    elevated++;
+                if (item.name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && a.AdminItem != null)
+                    links++;
+            }
+            results.Add("Menu coverage: picker " + choices + ", runas " + elevated + ", app links " + links +
+                        ", read time " + sw.ElapsedMilliseconds + "ms");
+        }
+        finally
+        {
+            testOpen = null;
+            expiry = DateTime.MinValue;
+            Status();
+            recentOpen = "";
+        }
+    }
+    void SyncChecks()
+    {
+        bool origCompact = cfg.compact, origLight = cfg.light;
+        int a = cfg.opacity, mist = cfg.frost;
+        var priorW = Width;
+        var priorH = Height;
+        Width = 1516;
+        Height = 804;
+        cfg.frost = 30;
+        cfg.compact = true;
+        cfg.light = false;
+        LayoutBoard();
+        Ready();
+        Pump(120);
+        var frames = new List<GlassBorder>();
+        CollectGlass(root, frames);
+        var tools = frames.Where(b => b.skin == toolsSkin).ToList();
+        int expected = codexButton != null ? 6 : 5;
+        Check("clock, shortcut, search, controls, dock and status collected",
+              tools.Count == expected && tools.Contains(dock) && tools.Any(b => b.IsAncestorOf(status)) &&
+                  tools.Any(b => b.IsAncestorOf(search)) && tools.Any(b => b.IsAncestorOf(clock)));
+        var savedSlider = quickSlider;
+        var rail = quickSlider.Background;
+        var thumb = quickSlider.Foreground;
+        foreach (int level in new[] { 0, 50, 77, 100, 77 })
+        {
+            quickSlider.Value = level;
+            Pump(80);
+            root.UpdateLayout();
+            double opacity = (100 - level) / 100d;
+            var trans = frames.Select(x => x.Background.Opacity).ToArray();
+            Check("all surface brushes follow " + level + "% transparency",
+                  trans.All(x => Math.Abs(x - opacity) < .0001));
+            root.UpdateLayout();
+            var full = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            full.Render(this);
+            var alpha =
+                tools
+                    .Select(b =>
+                            {
+                                Point local = b.TranslatePoint(new Point(4, b.ActualHeight / 2), this);
+                                var pixel = new byte[4];
+                                full.CopyPixels(new Int32Rect((int)local.X, (int)local.Y, 1, 1), pixel, 4, 0);
+                                return (int)pixel[3];
+                            })
+                    .ToArray();
+            results.Add("Chrome alpha at " + level +
+                        " percent transparency: " + string.Join("/", alpha.Select(x => x.ToString())));
+            Check("painted toolbar opacity " + level + "%", alpha.All(x => Math.Abs(x - opacity * 255) < 18));
+            double net = opacity + sliderBacking.Opacity * (1 - opacity);
+            Check("slider readable, no faded icons at " + level + "%",
+                  net >= .649 && quickSlider == savedSlider && quickSlider.Opacity == 1 &&
+                      quickSlider.Background == rail && quickSlider.Foreground == thumb &&
+                      quickText.Text == level + "%" && status.Opacity == 1 && clock.Opacity == 1 &&
+                      dock.Opacity == 1 && search.Opacity == 1);
+            if (frost != null)
+            {
+                if (level == 100)
+                    Check("fully transparent desktop has no residual blur", !frost.Visible);
+                else
+                    Check("all masks follow the same opacity at " + level + "%",
+                          frost.Visible && frost.Count == frames.Count &&
+                              frost.MatchesOpacity(.3f * Math.Min(1, (100 - level) / 25f)));
+            }
+            if (level == 100)
+                SnapshotOnColor("transparent");
+        }
+        SnapshotOnColor("synced-compact");
+        cfg.compact = false;
+        LayoutBoard();
+        Ready();
+        Pump(82);
+        SnapshotOnColor("synced-grid");
+        Check("grid keeps 77% transparency",
+              toolsSkin.Body.Opacity == surface.Body.Opacity && quickSlider.Value == 77);
+        cfg.light = true;
+        LayoutBoard();
+        Pump(85);
+        Check("day mode keeps synchronized opacity",
+              Math.Abs(toolsSkin.Body.Opacity - .23) < .001 && toolsSkin.Body.Opacity == surface.Body.Opacity);
+        SnapshotOnColor("synced-day");
+        Settings();
+        Pump(85);
+        settingSlider.Value = 89;
+        Pump(75);
+        Check("settings change updates all live surfaces, not dialog",
+              Math.Abs(toolsSkin.Body.Opacity - .11) < .001 && surface.Body.Opacity == toolsSkin.Body.Opacity &&
+                  prefsSkin.Body.Opacity > .97 && quickSlider.Value == 89);
+        cfg.light = origLight;
+        cfg.compact = origCompact;
+        cfg.frost = mist;
+        Width = priorW;
+        Height = priorH;
+        SetTransparency(100 - a);
+        FlushChanges();
+        FocusMode(false);
+        Ready();
+        Pump(120);
     }
     void RunTests()
     {
@@ -349,7 +681,9 @@ partial class Qiyu
                           Codex == null || codexButton != null && cache.ContainsKey(IconKey(Codex)));
                     GestureChecks();
                     FeedbackChecks();
+                    MenuChecks();
                     FrostChecks();
+                    SyncChecks();
                     LayerChecks();
                     Settings();
                     Shot("settings");

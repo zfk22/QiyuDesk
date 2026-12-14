@@ -2,17 +2,17 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**[下载 v1.4.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/QiyuDesk-1.4.0-Windows-x64.zip)**　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**[下载 v1.5.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.5.0/QiyuDesk-1.5.0-Windows-x64.zip)**　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
-> 这是 v1.4.0 的源码快照。[查看最新发布](https://github.com/zfk22/QiyuDesk/releases/latest)。
+> 这是 v1.5.0 的源码快照。[查看最新发布](https://github.com/zfk22/QiyuDesk/releases/latest)。
 
 ## 第一次使用
 
-1. 下载 [`QiyuDesk-1.4.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/QiyuDesk-1.4.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
+1. 下载 [`QiyuDesk-1.5.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.5.0/QiyuDesk-1.5.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
 2. 双击 `栖屿桌面.exe`，普通用户权限即可。新配置会先进入预览，可能同时看到两层图标。
 3. 点击右上角齿轮，开启「桌面模式」。栖屿会临时隐藏 Windows 原生图标，退出后恢复。请先退出其他桌面整理工具，Wallpaper Engine 可以继续运行。
 
-开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.4.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.4.0/SHA256SUMS.txt)中同名文件的摘要比对。
+开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.5.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.5.0/SHA256SUMS.txt)中同名文件的摘要比对。
 
 想单独试用时，在解压目录打开 PowerShell，运行 `.\栖屿桌面.exe --preview`。此模式使用临时配置，仍会读取桌面项目以显示预览。
 
@@ -26,6 +26,7 @@
 | 进入或退出留白模式 | `F8` |
 | 搜索 / 刷新图标 | `Ctrl + F` / `F5` |
 | 调整透明度 | 拖动右上角滑杆，在设置中另调背景雾化 |
+| 选择打开方式或以管理员身份运行 | 右键项目，按文件类型显示可用选项 |
 
 ## 升级和退出
 
@@ -49,11 +50,11 @@ Set-Location .\src
 
 ## 本版变更
 
-**[v1.4.0 · 窗口层级、点击反馈与毛玻璃](https://github.com/zfk22/QiyuDesk/releases/tag/v1.4.0)**
+**[v1.5.0 · 右键打开方式与全局透明度](https://github.com/zfk22/QiyuDesk/releases/tag/v1.5.0)**
 
-- 打开程序时栖屿回到桌面层，避免覆盖应用窗口和稍后出现的登录框。
-- 为分区、常用栏及其文件夹入口加入按压、回弹、启动提示和重复点击保护。
-- 用 Windows 合成接口沿圆角面板显示雾化，设置中可独立调节强度。接口不可用时回退到半透明渐变。
+- 按项目类型显示“打开方式…”和“以管理员身份运行”，交由 Windows 处理选择和授权。
+- 让时钟、搜索、工具栏、分区、常用栏和状态栏使用相同的透明度设置。滑杆轨道保留底色。
+- 新建配置的雾化默认值从 92% 调低到 30%。这一版起保留了可跨电脑试用的便携包。
 
 [更新记录](CHANGELOG.md)列出了归档时间、版本差异和原始程序的 SHA-256。项目早期开发使用本地归档，Git 历史按可核验的源码快照顺序重建。
 
