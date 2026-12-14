@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Keep each archived source tree byte-for-byte intact.
+src/** -text
+*.cs diff=csharp
+*.ico binary
+*.png binary

@@ -1,0 +1,19 @@
+# 栖屿桌面更新记录
+
+项目开始使用 Git 前，曾分别保存源码与可执行程序。这里按归档顺序导入，每个标签的 `src/` 都保留该版源码包内的原始文件及编码。Git 提交时间记录导入时间，以下时间取自本地归档（UTC+8）。
+
+## [v1.0.0 · 桌面分区与壁纸共存](https://github.com/zfk22/QiyuDesk/releases/tag/v1.0.0)
+
+2026-12-13 20:27:54 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.0.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.0.0/QiyuDesk-1.0.0-Windows-x64.zip)
+
+- 按文件夹、文档、开发、日常应用、游戏和创作工具自动分区，支持手动归类和新建分区。
+- 加入紧凑与网格布局、常用栏、拼音首字母搜索和托盘入口。
+- 桌面模式临时隐藏 Windows 图标层，保留当前壁纸。退出时由守护进程恢复原生图标。
+
+## 归档程序校验
+
+下表列出解压后 `栖屿桌面.exe` 的 SHA-256。每份发布附件中的 `SHA256SUMS.txt` 另列出下载文件的摘要。重新编译时，编译器写入的时间等信息可能使生成文件的摘要不同。
+
+| 版本 | 原始程序 SHA-256 |
+| --- | --- |
+| [v1.0.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.0.0) | `90a442e639d702e24a53362da11bc0794003c1ce12bdfb9eb9057b12ee6ae46e` |

@@ -1,0 +1,5 @@
+﻿栖屿桌面，C# / WPF / .NET Framework 4.x
+在 64 位 Windows 上将压缩包解压到单独的可写目录，打开此目录下的 PowerShell，运行 .\build.ps1 生成 Qiyu.exe。
+App.cs 负责界面、布局、文件监听、快捷键和守护逻辑。Desk.cs 封装 Win32 接口。logo.ico 为嵌入图标。
+运行 .\Qiyu.exe --test 会使用相对路径 testdata 作为独立配置目录，并在当前目录写入预览图和日志，图中含本机文件名，请勿公开上传。
+运行 .\verify.ps1 会在 harness 目录重新构建图标恢复测试程序。它以屏幕外测试窗口模拟原生桌面图标层。

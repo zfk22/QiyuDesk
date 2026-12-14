@@ -1,0 +1,42 @@
+# Editors and build output
+.vs/
+.vscode/
+.idea/
+[Bb]in/
+[Oo]bj/
+*.suo
+*.user
+*.exe
+*.dll
+*.pdb
+*.zip
+*.7z
+*.bak
+*.tmp
+[Dd]esktop.ini
+Thumbs.db
+
+# Local settings, shortcuts, test output and screen captures
+layout*.xml*
+last-start.txt
+*.lnk
+*.url
+*.log
+testdata/
+harness/
+isolated-*/
+qa-config/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.mp4
+!docs/images/desktop.png
+!docs/images/compact.png
+
+# Credentials and signing keys
+.env*
+*.pfx
+*.pem
+*.key
+*.p12
