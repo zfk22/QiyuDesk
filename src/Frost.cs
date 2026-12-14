@@ -125,6 +125,8 @@ sealed class FrostLayer : IDisposable
     Wuc.CompositionBackdropBrush back;
     sealed class Slot : IDisposable
     {
+        public GlassBorder owner;
+        public float originX, originY, scaleX, scaleY, lastOpacity = -1;
         public Wuc.SpriteVisual sprite;
         public Wuc.CompositionRoundedRectangleGeometry geo;
         public Wuc.CompositionGeometricClip clip;
@@ -182,17 +184,60 @@ sealed class FrostLayer : IDisposable
                 return false;
         return count > 0;
     }
+    float glass = 1;
+    double windowGain = 1;
+    public int MovingCount
+    {
+        get
+        {
+            int moving = 0;
+            for (int i = 0; i < count; i++)
+                if (shapes[i].owner != null && !shapes[i].owner.movingFace.IsEmpty)
+                    moving++;
+            return moving;
+        }
+    }
+    static void PlaceMask(Slot slot)
+    {
+        var b = slot.owner;
+        Rect rect = b.movingFace.IsEmpty ? new Rect(b.RenderSize) : b.movingFace;
+        float sx = (float)rect.Width * slot.scaleX, sy = (float)rect.Height * slot.scaleY;
+        float radius = (float)Math.Max(0, Math.Min(Math.Min(sx, sy) / 2, b.FaceRadius * slot.scaleX) - .5);
+        var size = new Vector2(Math.Max(1, sx - 1), Math.Max(1, sy - 1));
+        slot.sprite.Offset = new Vector3(slot.originX + (float)rect.Left * slot.scaleX + .5f,
+                                         slot.originY + (float)rect.Top * slot.scaleY + .5f, 0);
+        slot.sprite.Size = size;
+        slot.geo.Size = size;
+        slot.geo.CornerRadius = new Vector2(radius);
+    }
+    // Cache the device transform at layout time. A motion frame only updates
+    // the moving rounded clips and opacity, never the HWND or app z-order.
+    public void Animate(double gain)
+    {
+        windowGain = gain;
+        for (int i = 0; i < count; i++)
+        {
+            var slot = shapes[i];
+            var b = slot.owner;
+            if (b == null)
+                continue;
+            if (!b.movingFace.IsEmpty)
+                PlaceMask(slot);
+            float alpha = glass * (float)(gain * b.Opacity);
+            if (Math.Abs(alpha - slot.lastOpacity) > .00001f)
+            {
+                slot.sprite.Opacity = alpha;
+                slot.lastOpacity = alpha;
+            }
+        }
+    }
     public void Strength(int strength, int opacity)
     {
         float fraction = Math.Min(1, Math.Max(0, strength / 100f));
-        float glass = fraction * Math.Min(1, opacity / 25f);
-        for (int i = 0; i < count; i++)
-        {
-            var sh = shapes[i];
-            sh.sprite.Opacity = glass;
-        }
+        glass = fraction * Math.Min(1, opacity / 25f);
+        Animate(windowGain);
     }
-    public void Layout(IntPtr panel, List<GlassBorder> frames, int strength, int opacity)
+    public void Layout(IntPtr panel, List<GlassBorder> frames, int strength, int opacity, double gain)
     {
         Bounds r;
         if (!GetWindowRect(panel, out r))
@@ -220,17 +265,20 @@ sealed class FrostLayer : IDisposable
                 root.Children.InsertAtTop(obj.sprite);
             }
             var slot = shapes[count++];
-            float radius = (float)Math.Max(
-                0, Math.Min(Math.Min(sx, sy) / 2, b.CornerRadius.TopLeft * sx / b.ActualWidth) - .5);
-            var size = new Vector2(sx - 1, sy - 1);
-            slot.sprite.Offset = new Vector3((float)(pos.X - r.l) + .5f, (float)(pos.Y - r.t) + .5f, 0);
-            slot.sprite.Size = size;
-            slot.geo.Size = size;
-            slot.geo.CornerRadius = new Vector2(radius);
+            slot.owner = b;
+            slot.originX = (float)(pos.X - r.l);
+            slot.originY = (float)(pos.Y - r.t);
+            slot.scaleX = sx / (float)b.ActualWidth;
+            slot.scaleY = sy / (float)b.ActualHeight;
+            PlaceMask(slot);
             slot.sprite.IsVisible = true;
         }
         for (int i = count; i < shapes.Count; i++)
+        {
             shapes[i].sprite.IsVisible = false;
+            shapes[i].owner = null;
+        }
+        windowGain = gain;
         Strength(strength, opacity);
         if (count == 0 || strength <= 0)
         {
@@ -251,6 +299,9 @@ sealed class FrostLayer : IDisposable
     {
         if (Visible)
             ShowWindow(Handle, 0);
+        for (int i = 0; i < count; i++)
+            shapes[i].owner = null;
+        windowGain = 1;
     }
     public void Dispose()
     {
@@ -309,7 +360,7 @@ partial class Qiyu
         var b = element as GlassBorder;
         if (b != null)
         {
-            if (b != toast && b.skin != prefsSkin && b.ActualWidth > 1 && b.ActualHeight > 1)
+            if (!b.contentOnly && b != toast && b.skin != prefsSkin && b.ActualWidth > 1 && b.ActualHeight > 1)
                 list.Add(b);
             return;
         }
@@ -375,7 +426,7 @@ partial class Qiyu
                                            frost = new FrostLayer();
                                            frost.Start();
                                        }
-                                       frost.Layout(hwnd, cards, cfg.frost, cfg.opacity);
+                                       frost.Layout(hwnd, cards, cfg.frost, cfg.opacity, root.Opacity);
                                    }
                                    catch (Exception e)
                                    {

@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.7.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -41,7 +41,7 @@ public class Config
     public List<string> pins = new List<string>(), custom = new List<string>();
     public List<SectionLayout> sections = new List<SectionLayout>();
     public List<Rule> rules = new List<Rule>();
-    public bool compact = true, showCodex = true, doubleBlank = true;
+    public bool compact = true, showCodex = true, doubleBlank = true, animate = true;
     public bool autoDesk, light, single, initialized;
     public int opacity = 86, frost = 30;
 }
@@ -279,9 +279,15 @@ partial class Qiyu : Window
     }
     void Tell(string s)
     {
+        if (launching && launchingText != null)
+            launchingText.BeginAnimation(OpacityProperty, null);
         launching = false;
         if (toast != null)
+        {
             toast.BeginAnimation(OpacityProperty, null);
+            if (MotionReady && sectionDrag == null && s != notice)
+                UiMotion.Enter(toast.Child as FrameworkElement, 0, 5, 135, 0, .45);
+        }
         notice = s;
         expiry = DateTime.Now.AddSeconds(4);
         Status();
@@ -313,6 +319,7 @@ partial class Qiyu : Window
         using (var stream = typeof(Qiyu).Assembly.GetManifestResourceStream("Theme.xaml"))
             Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream));
         LoadConfig();
+        UiMotion.UserEnabled = cfg.animate;
         StartIcons();
         Scan();
         Fit();
@@ -417,10 +424,14 @@ partial class Qiyu : Window
         };
         IsVisibleChanged += delegate
         {
+            if (!IsVisible)
+                FinishTransition();
             QueueFrost();
         };
         StateChanged += delegate
         {
+            if (WindowState == WindowState.Minimized)
+                FinishTransition();
             QueueFrost();
             QueueSettle();
         };
@@ -451,6 +462,7 @@ partial class Qiyu : Window
         {
             CancelSectionDrag();
             closing = true;
+            FinishTransition();
             RemoveFrost();
             StopLaunchWatch();
             ConfigureGesture();
@@ -530,6 +542,7 @@ partial class Qiyu : Window
     }
     void HidePanel()
     {
+        FinishTransition();
         CancelSectionDrag();
         waitingForShell = false;
         requestedFront = false;
@@ -550,6 +563,7 @@ partial class Qiyu : Window
     }
     void Reveal()
     {
+        FinishTransition();
         waitingForShell = false;
         StopLaunchWatch();
         requestedFront = activeDesk;
@@ -562,18 +576,25 @@ partial class Qiyu : Window
     }
     void SwitchView()
     {
+        if (SwitchWithMotion())
+            return;
+        FinishTransition();
         cfg.compact = !cfg.compact;
         Save();
         FocusMode(false);
     }
     void FocusMode(bool f)
     {
+        FinishTransition();
+        bool returning = setup || query != "" || allItems;
         ClearGestureState();
         allItems = managing = false;
         focus = f;
         setup = false;
         detail = query = "";
         LayoutBoard();
+        if (returning && !focus)
+            BoardEntrance();
     }
     void Keys(object o, KeyEventArgs e)
     {
@@ -589,7 +610,9 @@ partial class Qiyu : Window
             UndoLayout();
         else if (e.Key == Key.Escape)
         {
-            if (focus || setup || allItems || detail != "" || query != "")
+            if (detail != "" && !setup && query == "")
+                ReturnFromSection();
+            else if (focus || setup || allItems || query != "" || transition != null)
                 FocusMode(false);
             else
                 HidePanel();
@@ -597,7 +620,7 @@ partial class Qiyu : Window
         else if (e.Key == Key.F6)
             SwitchView();
         else if (e.Key == Key.F8)
-            FocusMode(!focus);
+            ShowFocus();
         else if (e.Key == Key.F5)
         {
             RefreshIcons();
@@ -639,6 +662,7 @@ partial class Qiyu : Window
     Border dock;
     void Draw()
     {
+        FinishTransition();
         ClearSectionViews();
         QueueFrost();
         ClearSelection();
@@ -678,11 +702,13 @@ partial class Qiyu : Window
             bar.Children.Add(Btn("\uE76B", delegate {
                 board = screens[(current + screens.Count - 1) % screens.Count];
                 FocusMode(false);
+                BoardEntrance(-1);
             }, "上一屏", true));
             bar.Children.Add(T((current + 1) + " / " + screens.Count, 13));
             bar.Children.Add(Btn("\uE76C", delegate {
                 board = screens[(current + 1) % screens.Count];
                 FocusMode(false);
+                BoardEntrance(1);
             }, "下一屏", true));
         }
         if (cfg.sections.Any(s => s.removed))
@@ -738,6 +764,7 @@ partial class Qiyu : Window
     }
     void Pin(Item i, bool add)
     {
+        var oldPins = DockPositions();
         cfg.pins.RemoveAll(p => !items.Any(v => PathEqual(v.path, p)));
         if (add && !cfg.pins.Contains(i.path, StringComparer.OrdinalIgnoreCase))
         {
@@ -752,6 +779,7 @@ partial class Qiyu : Window
             cfg.pins.RemoveAll(pinPath => PathEqual(pinPath, i.path));
         Save();
         Draw();
+        ShiftPins(oldPins);
     }
     void Move(Item i, string group)
     {
@@ -761,6 +789,7 @@ partial class Qiyu : Window
         i.group = group ?? i.auto;
         Save();
         Draw();
+        FileArrival(i);
         Tell("已归入「" + i.group + "」 · 文件位置未改变");
     }
     bool ShouldLaunch(bool small, int count)
@@ -775,7 +804,6 @@ partial class Qiyu : Window
         if (!small && !wide)
         {
             var label = T(i.Display, Height < 700 ? 12 : 12.5);
-            Readable(label);
             label.HorizontalAlignment = HorizontalAlignment.Stretch;
             label.TextAlignment = TextAlignment.Center;
             label.Margin = new Thickness(4, 6, 4, 0);
@@ -787,7 +815,7 @@ partial class Qiyu : Window
                 label.MaxHeight = 36;
                 label.Height = 36;
             }
-            a.Children.Add(label);
+            a.Children.Add(Readable(label));
         }
         var b = new ActionTile { Entry = i,
                                  Artwork = (FrameworkElement)a.Children[0],
@@ -836,6 +864,7 @@ partial class Qiyu : Window
                     e.Handled = true;
                     return;
                 }
+                var before = DockPositions();
                 cfg.pins.RemoveAll(pinPath => PathEqual(pinPath, from.path));
                 int idx = cfg.pins.FindIndex(pinPath => PathEqual(pinPath, i.path));
                 if (idx < 0)
@@ -846,6 +875,7 @@ partial class Qiyu : Window
                     dock.BorderBrush = edge;
                 Save();
                 Draw();
+                ShiftPins(before);
             };
         }
         ToolTipService.SetInitialShowDelay(b, small ? 430 : 320);
@@ -855,11 +885,11 @@ partial class Qiyu : Window
         {
             b.MouseEnter += delegate
             {
-                b.Background = hover;
+                UiMotion.Hover(b, hover);
             };
             b.MouseLeave += delegate
             {
-                b.Background = Brushes.Transparent;
+                UiMotion.Leave(b);
             };
         }
         b.MouseRightButtonUp += (s, e) =>
@@ -955,6 +985,9 @@ partial class Qiyu : Window
     }
     void Settings()
     {
+        enteringPreferences = true;
+        if (!managing)
+            preferencesOffset = 0;
         ClearGestureState();
         allItems = managing = false;
         focus = false;

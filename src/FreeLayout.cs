@@ -52,6 +52,7 @@ partial class Qiyu
     {
         if (sender != body || views.Count == 0 || e.NewSize.Width <= 1 || e.NewSize.Height <= 1)
             return;
+        FinishTransition();
         CancelSectionDrag();
         foreach (var v in views)
             PlaceSection(v, SectionRect(v.spec, v.small, e.NewSize));
@@ -167,6 +168,7 @@ partial class Qiyu
         var v = views.FirstOrDefault(x => x.spec == s);
         if (v == null)
             return;
+        WakeSection(s);
         v.card.BorderBrush = accent;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1250) };
         timer.Tick += delegate
@@ -192,6 +194,7 @@ partial class Qiyu
         labels.Children.Add(name);
         labels.Children.Add(count);
         row.Children.Add(labels);
+        row.Tag = new SectionParts { icon = (FrameworkElement)row.Children[0], title = name, counter = count };
         v.header = row;
         return row;
     }

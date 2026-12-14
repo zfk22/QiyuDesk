@@ -259,15 +259,18 @@ partial class Qiyu
               ((StackPanel)v.card.Child).Orientation == Orientation.Vertical && InsideWorkspace(smallFrame, Workspace()));
         SnapshotOnColor("section-compact");
         SwitchView();
+        WaitMotion();
         Ready();
         Check("compact arrangement is independent from expanded view", NearRect(CardFor(first).frame, firstFrame));
         SwitchView();
+        WaitMotion();
         Ready();
         Check("compact dimensions persist across F6", NearRect(CardFor(first).frame, smallFrame));
         ResetSectionPositions(null);
         Ready();
         Check("reset current view to grid", NearRect(CardFor(first).frame, beforeSmall));
         SwitchView();
+        WaitMotion();
         Ready();
         CreateSection("自定义分区");
         Ready();
@@ -288,6 +291,7 @@ partial class Qiyu
               cfg.sections.Select(x => x.slot).Distinct().Count() == cfg.sections.Count);
         foreach (var current in cfg.sections.ToArray())
             RemoveSection(current);
+        WaitMotion();
         Ready();
         Check("deleting final group preserves dock, empty state and manager",
               views.Count == 0 && Groups().Count == 0 && dock != null && dock.IsVisible &&
@@ -333,6 +337,7 @@ partial class Qiyu
         Ready();
         RemoveSection(Spec(basics[4]));
         RemoveSection(Spec(basics[5]));
+        WaitMotion();
         v = CardFor(first);
         BeginSectionDrag(v, Handle.Bottom | Handle.Right, new Point());
         TrackSectionDrag(new Point(-178, 303), true);

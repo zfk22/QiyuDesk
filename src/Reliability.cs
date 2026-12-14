@@ -419,7 +419,7 @@ partial class Qiyu
             Watch();
             dirty = true;
         }
-        if (!dirty || locked || sectionDrag != null || Mouse.Captured != null ||
+        if (!dirty || locked || transition != null || sectionDrag != null || Mouse.Captured != null ||
             DateTime.UtcNow.Ticks - Interlocked.Read(ref changedAt) < TimeSpan.TicksPerMillisecond * 150)
             return;
         dirty = false;
@@ -486,6 +486,10 @@ partial class Qiyu
                     "Frost count " + (frost == null ? 0 : frost.Count),
                     "Frost strength " + cfg.frost,
                     "Startup " + Startup(),
+                    "Animations enabled " + UiMotion.Enabled,
+                    "Motion healthy " + !motionFault,
+                    "Motion idle " + (transition == null && pageSlide == null && liveClocks == 0 &&
+                                      (motionDeadline == null || !motionDeadline.IsEnabled)),
                     "Panel topmost " + Desk.IsTopmost(hwnd),
                     "Codex visible " + (codexButton != null && codexButton.IsVisible && Codex != null &&
                                         cache.ContainsKey(IconKey(Codex))),

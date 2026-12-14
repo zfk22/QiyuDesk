@@ -161,10 +161,22 @@ partial class Qiyu
     {
         if (s == null || s.removed || !cfg.sections.Contains(s))
             return;
+        FinishTransition();
+        var gone = views.FirstOrDefault(v => v.spec == s);
+        int previousBoard = board;
+        Grid oldBody = body;
         RememberLayout();
         s.removed = true;
         // Keep the rules for recovery. This operation has no file-system effects.
         ApplyLayoutChange("已删除「" + s.name + "」分类栏，文件保留" + UndoSuffix);
+        if (gone != null && previousBoard == board && !setup && MotionReady)
+        {
+            // LayoutBoard detaches the old grid as a whole. Release the original
+            // visual explicitly for the brief, read-only removal animation.
+            oldBody.Children.Remove(gone.card);
+            body.UpdateLayout();
+            FadeRemoved(gone.card);
+        }
     }
     void ReturnSection(SectionLayout s)
     {
@@ -187,6 +199,7 @@ partial class Qiyu
         RaiseSection(s);
         board = s.slot / 6;
         ApplyLayoutChange("已恢复「" + s.name + "」", true);
+        WakeSection(s);
     }
     void RestoreAllSections()
     {
@@ -256,6 +269,8 @@ partial class Qiyu
     }
     void ManageSections()
     {
+        enteringPreferences = true;
+        managerOffset = 0;
         ClearGestureState();
         setup = managing = true;
         focus = allItems = false;
@@ -269,11 +284,10 @@ partial class Qiyu
         allItems = true;
         pages["@"] = 0;
         LayoutBoard();
+        RevealList(0, true);
     }
     void ExpandSection(string name)
     {
-        allItems = false;
-        detail = name;
-        Draw();
+        OpenWithMotion(name);
     }
 }

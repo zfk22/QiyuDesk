@@ -22,6 +22,58 @@ using System.Windows.Media.Effects;
 using System.Windows.Automation;
 using ShapePath = System.Windows.Shapes.Path;
 
+// WPF's per-label bitmap blur requires a new render pass for every moving
+// label. Reuse the exact shaped glyph runs (including CJK wrapping/ellipsis).
+sealed class FileLabel : Decorator
+{
+    public Brush stroke;
+    public Brush umbra;
+    static void Shade(DrawingContext dc, Drawing drawing, Brush side, Brush bottom)
+    {
+        var glyphs = drawing as GlyphRunDrawing;
+        if (glyphs != null && glyphs.GlyphRun != null)
+        {
+            dc.PushTransform(new TranslateTransform(-.8, .45));
+            dc.DrawGlyphRun(side, glyphs.GlyphRun);
+            dc.Pop();
+            dc.PushTransform(new TranslateTransform(.8, .45));
+            dc.DrawGlyphRun(side, glyphs.GlyphRun);
+            dc.Pop();
+            dc.PushTransform(new TranslateTransform(0, 1.12));
+            dc.DrawGlyphRun(bottom, glyphs.GlyphRun);
+            dc.Pop();
+            return;
+        }
+        var group = drawing as DrawingGroup;
+        if (group == null)
+            return;
+        bool transformed = group.Transform != null && !group.Transform.Value.IsIdentity;
+        if (transformed)
+            dc.PushTransform(group.Transform);
+        foreach (var child in group.Children)
+            Shade(dc, child, side, bottom);
+        if (transformed)
+            dc.Pop();
+    }
+    public TextAlignment TextAlignment
+    {
+        set { ((TextBlock)Child).TextAlignment = value; }
+    }
+    protected override void OnRender(DrawingContext dc)
+    {
+        var label = Child as TextBlock;
+        if (label == null || string.IsNullOrEmpty(label.Text))
+            return;
+        var glyphs = VisualTreeHelper.GetDrawing(label);
+        if (glyphs == null)
+            return;
+        var p = VisualTreeHelper.GetOffset(label);
+        dc.PushTransform(new TranslateTransform(p.X, p.Y));
+        Shade(dc, glyphs, stroke, umbra);
+        dc.Pop();
+    }
+}
+
 // All visible cards share the same material, allowing live scrubbing without recreating controls.
 sealed class GlassSkin
 {
@@ -125,15 +177,44 @@ sealed class GlassBorder : Border
     static readonly Brush dragSurface = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
     public GlassSkin skin;
     public Brush resting;
-    public bool glow, adjustable, adjusting;
+    public bool glow, adjustable, adjusting, contentOnly;
+    public Rect movingFace = Rect.Empty;
+    public double movingRadius;
+    public double FaceRadius { get { return movingFace.IsEmpty ? CornerRadius.TopLeft : movingRadius; } }
+    public void SetFace(Rect face, double radius)
+    {
+        movingFace = face;
+        movingRadius = radius;
+        InvalidateVisual();
+    }
+    public void OnlyContent(bool value)
+    {
+        contentOnly = value;
+        InvalidateVisual();
+    }
     public int mark = -1;
     public Brush glowColor;
+    Brush edgeLight;
+    void LightEdge(bool show)
+    {
+        if (!glow || glowColor == null)
+            return;
+        double current = edgeLight == null ? 0 : edgeLight.Opacity;
+        if (edgeLight == null)
+            edgeLight = glowColor.CloneCurrentValue();
+        else
+            edgeLight.BeginAnimation(Brush.OpacityProperty, null);
+        edgeLight.Opacity = show ? glowColor.Opacity : 0;
+        UiMotion.From(edgeLight, Brush.OpacityProperty, current, edgeLight.Opacity, show ? 105 : 145);
+        InvalidateVisual();
+    }
     protected override void OnRender(DrawingContext dc)
     {
-        if (ActualWidth < 5 || ActualHeight < 5 || skin == null)
+        if (contentOnly || ActualWidth < 5 || ActualHeight < 5 || skin == null)
             return;
-        double radius = Math.Min(Math.Min(ActualWidth, ActualHeight) / 2, CornerRadius.TopLeft);
-        var face = new Rect(.5, .5, ActualWidth - 1, ActualHeight - 1);
+        var face = movingFace.IsEmpty ? new Rect(RenderSize) : movingFace;
+        double radius = Math.Min(Math.Min(face.Width, face.Height) / 2, FaceRadius);
+        face.Inflate(-.5, -.5);
         for (int i = 0; i < 7; i++)
         {
             var rect = face;
@@ -157,8 +238,8 @@ sealed class GlassBorder : Border
                                 Math.Max(0, radius - 1));
         if (BorderBrush != null && BorderBrush != resting)
             dc.DrawRoundedRectangle(null, new Pen(BorderBrush, 1.6), face, radius, radius);
-        else if (glow && IsMouseOver)
-            dc.DrawRoundedRectangle(null, new Pen(glowColor, 1), face, radius, radius);
+        else if (glow && edgeLight != null)
+            dc.DrawRoundedRectangle(null, new Pen(edgeLight, 1), face, radius, radius);
         if (adjustable && (IsMouseOver || adjusting))
         {
             // A quiet two-stroke corner grip, drawn without intercepting input.
@@ -175,14 +256,12 @@ sealed class GlassBorder : Border
     protected override void OnMouseEnter(MouseEventArgs e)
     {
         base.OnMouseEnter(e);
-        if (glow)
-            InvalidateVisual();
+        LightEdge(true);
     }
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
-        if (glow)
-            InvalidateVisual();
+        LightEdge(false);
     }
 }
 partial class Qiyu
@@ -192,7 +271,16 @@ partial class Qiyu
     SolidColorBrush sliderBacking;
     DropShadowEffect shadow;
 
-    Border toast;
+    Border toast, layoutButton;
+    void SyncLayoutButton()
+    {
+        if (layoutButton == null)
+            return;
+        string tip = cfg.compact ? "展开分区 · F6" : "紧凑视图 · F6";
+        ((TextBlock)layoutButton.Child).Text = cfg.compact ? "\uE80A" : "\uE8FD";
+        layoutButton.ToolTip = tip;
+        AutomationProperties.SetName(layoutButton, tip);
+    }
     TextBlock launchingText;
     StackPanel footerText;
     bool launching;
@@ -262,10 +350,11 @@ partial class Qiyu
                                VerticalAlignment = VerticalAlignment.Center,
                                TextTrimming = TextTrimming.CharacterEllipsis };
     }
-    TextBlock Readable(TextBlock t)
+    FileLabel Readable(TextBlock t)
     {
-        t.Effect = shadow;
-        return t;
+        return new FileLabel { Child = t, VerticalAlignment = VerticalAlignment.Center,
+                               stroke = B(cfg.light ? "#48FFFFFF" : "#4A000000"),
+                               umbra = B(cfg.light ? "#8AFFFFFF" : "#84000000") };
     }
     TextBlock Symbol(string s, double size, Brush b = null)
     {
@@ -372,11 +461,11 @@ partial class Qiyu
         AutomationProperties.SetName(b, tip == "" ? label : tip);
         b.MouseEnter += delegate
         {
-            b.Background = hover;
+            UiMotion.Hover(b, hover);
         };
         b.MouseLeave += delegate
         {
-            b.Background = Brushes.Transparent;
+            UiMotion.Leave(b);
         };
         b.GotKeyboardFocus += delegate
         {
@@ -523,6 +612,8 @@ partial class Qiyu
     Border codexButton;
     void LayoutBoard()
     {
+        FinishTransition();
+        UiMotion.UserEnabled = cfg.animate && !motionFault;
         ClearSectionViews();
         QueueFrost();
         ClearSelection();
@@ -531,7 +622,7 @@ partial class Qiyu
         root.RowDefinitions.Clear();
         root.Background = null;
         dock = null;
-        toast = null;
+        layoutButton = toast = null;
         launchingText = null;
         footerText = null;
         clock = null;
@@ -548,10 +639,11 @@ partial class Qiyu
         root.Margin = new Thickness(margin, Math.Max(5, Height * .022), margin, Math.Max(4, Height * .012));
         if (focus)
         {
-            var b = Chrome(Btn("\uE80F", delegate { FocusMode(false); }, "展开栖屿 · F8", true), 6, 24);
+            var b = Chrome(Btn("\uE80F", ShowFocus, "展开栖屿 · F8", true), 6, 24);
             b.HorizontalAlignment = HorizontalAlignment.Center;
             b.VerticalAlignment = VerticalAlignment.Bottom;
             Put(root, b, 0);
+            UiMotion.Pop(b.Child as FrameworkElement, 165, .9);
             return;
         }
         bool smallScreen = Height < 680;
@@ -644,11 +736,16 @@ partial class Qiyu
         search.TextChanged += delegate
         {
             hint();
+            bool hadQuery = query != "";
             query = search.Text.Trim();
             setup = managing = allItems = false;
             detail = "";
             pages["@"] = 0;
             Draw();
+            if (!hadQuery && query != "")
+                RevealList(0, true);
+            else if (hadQuery && query == "")
+                BoardEntrance();
         };
         input.Children.Add(field);
         var ci = Chrome(input, 0, 17);
@@ -682,9 +779,10 @@ partial class Qiyu
             tools.Children.Add(adj);
             tools.Children.Add(VRule());
         }
-        tools.Children.Add(Btn("\uE708", delegate { FocusMode(true); }, "留白 · F8", true));
-        tools.Children.Add(Btn(cfg.compact ? "\uE80A" : "\uE8FD", SwitchView,
-                               cfg.compact ? "展开分区 · F6" : "紧凑视图 · F6", true));
+        tools.Children.Add(Btn("\uE708", ShowFocus, "留白 · F8", true));
+        layoutButton = Btn("", SwitchView, "", true);
+        SyncLayoutButton();
+        tools.Children.Add(layoutButton);
         tools.Children.Add(Btn("\uE713", delegate {
             if (setup)
                 FocusMode(false);
@@ -803,7 +901,7 @@ partial class Qiyu
     {
         int page = pages.ContainsKey(key) ? Math.Min(pages[key], total - 1) : 0;
         pages[key] = (page + delta + total) % total;
-        Draw();
+        ChangePage(key, delta);
     }
     DockPanel SectionContent(string group, List<Item> data, SectionView view)
     {
@@ -811,22 +909,24 @@ partial class Qiyu
         int id = AllGroups().IndexOf(group);
         double width = full ? Width : view.frame.Width;
         bool narrow = !full && width < 275;
-        var box = new DockPanel();
+        var parts = new SectionParts();
+        var box = new DockPanel { Tag = parts };
         bool shortScreen = Height < 720;
         var head = new DockPanel { Height = shortScreen ? 34 : 40, Margin = new Thickness(3, 0, 0, 0),
                                   Background = Brushes.Transparent };
         if (full)
-            Add(head, Btn("\uE72B", delegate { FocusMode(false); }, "返回", true), Dock.Left);
+            Add(head, Btn("\uE72B", ReturnFromSection, "返回", true), Dock.Left);
         if (!narrow && id >= 0)
-            Add(head, GroupIcon(id), Dock.Left);
+            Add(head, parts.icon = GroupIcon(id), Dock.Left);
         else if (id < 0)
             Add(head, Symbol(allItems ? "\uE80A" : "\uE721", 18, accent), Dock.Left);
         var title = Readable(T(group == "" ? (allItems ? "全部项目" : "搜索结果") : group,
                                Width < 1100 || narrow ? 14 : 15, ink, true));
+        parts.title = title;
         title.Margin = new Thickness(narrow ? 1 : 10, 0, 1, 0);
         title.ToolTip = full ? "返回分区" : group + "  ·  单击展开，拖动移动，右键管理";
         if (full)
-            Tap(title, delegate { FocusMode(false); });
+            Tap(title, ReturnFromSection);
         else
             EnableSectionKeyboard(title, view.spec);
         int cols = full ? FullColumns() : view.columns;
@@ -862,6 +962,9 @@ partial class Qiyu
             view.header = head;
             view.tools = nav;
         }
+        parts.navigation = nav;
+        if (full)
+            parts.back = (FrameworkElement)head.Children[0];
         Add(head, nav, Dock.Right);
         var titleArea = new DockPanel { LastChildFill = false };
         Add(titleArea, title, Dock.Left);
@@ -873,6 +976,7 @@ partial class Qiyu
                                  VerticalAlignment = VerticalAlignment.Center,
                                  Margin = new Thickness(7, 0, 0, 0),
                                  Padding = new Thickness(7, 2, 7, 2) };
+            parts.counter = n;
             Add(titleArea, n, Dock.Left);
         }
         head.Children.Add(titleArea);
@@ -899,6 +1003,8 @@ partial class Qiyu
         }
         else
             box.Children.Add(grid);
+        parts.rule = (FrameworkElement)box.Children[1];
+        parts.files = (FrameworkElement)box.Children[2];
         return box;
     }
 }

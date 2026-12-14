@@ -39,6 +39,7 @@ partial class Qiyu
         var menu = SectionMenu(view, anchor);
         view.card.BorderBrush = GroupColor(view.card.mark);
         menu.Closed += delegate { view.card.BorderBrush = view.card.resting; };
+        UiMotion.Menu(menu);
         menu.IsOpen = true;
     }
     Border SectionAction(string label, string name, Action action, bool primary = false)
@@ -117,5 +118,6 @@ partial class Qiyu
         frame.HorizontalAlignment = HorizontalAlignment.Center;
         frame.VerticalAlignment = VerticalAlignment.Center;
         Put(body, frame, 0);
+        PreferenceSurface(scroll, frame, true);
     }
 }

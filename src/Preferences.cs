@@ -185,6 +185,27 @@ partial class Qiyu
         return new Border { Background = well, CornerRadius = new CornerRadius(11), Padding = new Thickness(3),
                             Child = row, VerticalAlignment = VerticalAlignment.Center };
     }
+    bool enteringPreferences;
+    double preferencesOffset, managerOffset;
+    void PreferenceSurface(ScrollViewer scroll, GlassBorder frame, bool manager)
+    {
+        // Preserve scroll position when an option refreshes this same panel.
+        double top = manager ? managerOffset : preferencesOffset;
+        if (top > 0)
+            scroll.ScrollToVerticalOffset(top);
+        scroll.ScrollChanged += delegate
+        {
+            if (frame.Parent != body)
+                return;
+            if (manager)
+                managerOffset = scroll.VerticalOffset;
+            else
+                preferencesOffset = scroll.VerticalOffset;
+        };
+        if (enteringPreferences && MotionReady)
+            UiMotion.Enter(frame, manager ? 16 : 0, manager ? 0 : 13, 188, 0, .4);
+        enteringPreferences = false;
+    }
     void Options()
     {
         var all = new DockPanel();
@@ -193,7 +214,7 @@ partial class Qiyu
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
         Add(head, Btn("管理分类栏", ManageSections, "新建、删除或恢复分类栏，重置位置与大小"), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.6", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.7", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -281,6 +302,13 @@ partial class Qiyu
                      Save();
                      LayoutBoard();
                  }));
+        lineItem("界面动效", Choose("关闭", "开启", cfg.animate, delegate {
+                     FinishTransition();
+                     cfg.animate = !cfg.animate;
+                     UiMotion.UserEnabled = cfg.animate && !motionFault;
+                     Save();
+                     Draw();
+                 }));
         lineItem("分区内打开方式", Choose("双击", "单击", cfg.single, delegate {
                      cfg.single = !cfg.single;
                      Save();
@@ -322,6 +350,7 @@ partial class Qiyu
         frame.HorizontalAlignment = HorizontalAlignment.Center;
         frame.VerticalAlignment = VerticalAlignment.Center;
         Put(body, frame, 0);
+        PreferenceSurface(scroll, frame, false);
         Grid.SetRowSpan(body, 2);
     }
     void AddSectionEntry(StackPanel stack)

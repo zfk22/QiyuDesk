@@ -110,10 +110,12 @@ partial class Qiyu
         for (int k = 0; k < 12; k++)
         {
             ToggleBlank();
+            WaitMotion();
             onDesktop = false;
             if (!gestureHidden || IsVisible || ShouldShowOnReturn(true))
                 throw new InvalidOperationException("unwanted reopen");
             ToggleBlank();
+            WaitMotion();
             if (gestureHidden || !IsVisible || body != savedBody || pages[which] != 1)
                 throw new InvalidOperationException("state lost");
         }
@@ -143,7 +145,7 @@ partial class Qiyu
         BeginTilePress(tile);
         Pump(98);
         Check("press scale and highlight",
-              tile.pressed && (!SystemParameters.ClientAreaAnimation || GetScale(tile.Artwork).ScaleX < .97));
+              tile.pressed && (!UiMotion.Enabled || GetScale(tile.Artwork).ScaleX < .97));
         EndTilePress(tile, true, true);
         Pump(105);
         Check("single selection without launch", tile.selected && tile.Flash == 0 && !tile.pressed);
@@ -167,14 +169,14 @@ partial class Qiyu
             BeginTilePress(pin);
             Pump(100);
             Check("dock compresses on press",
-                  pin.pressed && (!SystemParameters.ClientAreaAnimation || GetScale(pin.Artwork).ScaleX < .91));
+                  pin.pressed && (!UiMotion.Enabled || GetScale(pin.Artwork).ScaleX < .91));
             SnapshotOnColor("dockdown");
             EndTilePress(pin, true, false);
             ShowLaunch(pin.Entry, pin);
             Pump(112);
             Check("dock rebounds with launch marker",
                   !pin.pressed && !pin.selected && pin.Flash > .5 &&
-                      (!SystemParameters.ClientAreaAnimation || pin.lift.Y < -.15));
+                      (!UiMotion.Enabled || pin.lift.Y < -.15));
             SnapshotOnColor("dockup");
             Pump(1500);
             Status();
@@ -259,8 +261,10 @@ partial class Qiyu
             MonitorLayer();
             Check("reused and late popup above panel", Desk.Ahead(login, hwnd));
             ToggleBlank();
+            WaitMotion();
             Check("glass hides with panel", gestureHidden && !IsVisible && (frost == null || !frost.Visible));
             ToggleBlank();
+            WaitMotion();
             Pump(95);
             Check("reopen below application", IsVisible && !gestureHidden && Desk.Ahead(login, hwnd) &&
                                                   Desk.IsAtDesktop(hwnd, list, FrostHandle));
@@ -674,6 +678,13 @@ partial class Qiyu
                     cfg.autoDesk = false;
                     LayoutBoard();
                     Ready();
+                    if (Environment.GetCommandLineArgs().Contains("--motion-only"))
+                    {
+                        CheckMotion();
+                        File.WriteAllLines("pass.log", results.ToArray());
+                        Close();
+                        return;
+                    }
                     Shot("grid");
                     results.Add("Items " + items.Count + " icons " + cache.Count);
                     Check("desktop scanned", items.Count > 0);
@@ -686,6 +697,7 @@ partial class Qiyu
                     SyncChecks();
                     LayerChecks();
                     LayoutChecks();
+                    CheckMotion();
                     Settings();
                     Shot("settings");
                     FocusMode(false);

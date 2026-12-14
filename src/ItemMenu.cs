@@ -72,7 +72,7 @@ partial class Qiyu
             SettlePanel();
         }
         if (activeDesk && cfg.compact && detail != "" && mode == OpenMode.Normal)
-            FocusMode(false);
+            ReturnFromSection();
         ShowLaunch(i, source, mode);
         // Let WPF finish closing the popup before Windows owns the next dialog.
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate {
@@ -201,6 +201,7 @@ partial class Qiyu
                 tile.SetState(previous, false);
             };
         }
+        UiMotion.Menu(m);
         m.IsOpen = true;
     }
 }

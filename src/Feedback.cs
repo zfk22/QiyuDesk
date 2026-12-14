@@ -25,7 +25,7 @@ sealed class ActionTile : Border
     }
     public void Lift(double position, int ms)
     {
-        if (lift == null || !SystemParameters.ClientAreaAnimation)
+        if (lift == null || !UiMotion.Enabled)
             return;
         var a = new DoubleAnimation(position, TimeSpan.FromMilliseconds(ms)) {
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
@@ -34,7 +34,7 @@ sealed class ActionTile : Border
     }
     public void Flick()
     {
-        if (lift == null || !SystemParameters.ClientAreaAnimation)
+        if (lift == null || !UiMotion.Enabled)
             return;
         var a = new DoubleAnimationUsingKeyFrames();
         a.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.Zero));
@@ -71,7 +71,10 @@ sealed class ActionTile : Border
         var a = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
         a.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, TimeSpan.Zero));
         a.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(quick ? 600 : 430)));
-        a.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(quick ? 1230 : 1050)));
+        if (UiMotion.Enabled)
+            a.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(quick ? 1230 : 1050)));
+        else
+            a.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, TimeSpan.FromMilliseconds(750)));
         BeginAnimation(FlashProperty, a);
     }
     protected override void OnRender(DrawingContext dc)
@@ -139,7 +142,7 @@ partial class Qiyu
     }
     static void ScaleTo(FrameworkElement el, double to, int millis)
     {
-        if (el == null || !SystemParameters.ClientAreaAnimation)
+        if (el == null || !UiMotion.Enabled)
             return;
         var scale = GetScale(el);
         var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(millis)) {
@@ -150,7 +153,7 @@ partial class Qiyu
     }
     static void Bounce(FrameworkElement el, bool large)
     {
-        if (el == null || !SystemParameters.ClientAreaAnimation)
+        if (el == null || !UiMotion.Enabled)
             return;
         var scale = GetScale(el);
         var anim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
@@ -256,7 +259,7 @@ partial class Qiyu
     {
         tile.MouseEnter += delegate
         {
-            tile.Background = hover;
+            UiMotion.Hover(tile, hover);
             if (!tile.pressed && tile.Flash == 0)
             {
                 tile.Lift(-1.5, 115);
@@ -265,7 +268,7 @@ partial class Qiyu
         };
         tile.MouseLeave += delegate
         {
-            tile.Background = Brushes.Transparent;
+            UiMotion.Leave(tile);
             if (!tile.pressed)
             {
                 tile.Lift(0, 140);
@@ -304,9 +307,9 @@ partial class Qiyu
         if (toast != null)
         {
             toast.MaxWidth = Math.Min(440, Width * .6);
-            if (SystemParameters.ClientAreaAnimation)
+            if (UiMotion.Enabled)
             {
-                var anim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                var anim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
                 anim.KeyFrames.Add(new LinearDoubleKeyFrame(.74, TimeSpan.Zero));
                 anim.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(95)));
                 anim.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(1050)));

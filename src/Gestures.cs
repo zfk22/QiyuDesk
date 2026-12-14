@@ -215,7 +215,7 @@ partial class Qiyu
     {
         if (setup || locked || p.X < 0 || p.Y < 0 || p.X >= ActualWidth || p.Y >= ActualHeight)
             return false;
-        if (sectionDrag != null || OverSectionHandle(p))
+        if (transition != null || sectionDrag != null || OverSectionHandle(p))
             return false;
         var hit = InputHitTest(p) as DependencyObject;
         if (hit == null || hit == this || hit == root)
@@ -319,7 +319,7 @@ partial class Qiyu
                                        ToggleBlank();
                                }));
     }
-    void ToggleBlank()
+    void ToggleBlankNow()
     {
         requestedFront = false;
         StopLaunchWatch();
