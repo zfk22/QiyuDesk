@@ -1,0 +1,314 @@
+﻿using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Threading;
+using System.Xml.Serialization;
+using Forms = System.Windows.Forms;
+using Path = System.IO.Path;
+using Microsoft.Win32;
+using System.Runtime.InteropServices;
+partial class Qiyu
+{
+    readonly List<string> results = new List<string>();
+    void Check(string name, bool ok)
+    {
+        if (!ok)
+            throw new InvalidOperationException(name + " failed");
+        results.Add("PASS " + name);
+    }
+    void Shot(string name)
+    {
+        root.UpdateLayout();
+        var v = new RenderTargetBitmap((int)Width, (int)Height, 96, 96, PixelFormats.Pbgra32);
+        v.Render(this);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(v));
+        using (var f = File.Create(name + ".png")) enc.Save(f);
+    }
+    void Pump(int ms)
+    {
+        var frame = new DispatcherFrame();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += delegate
+        {
+            t.Stop();
+            frame.Continue = false;
+        };
+        t.Start();
+        Dispatcher.PushFrame(frame);
+    }
+    void Ready()
+    {
+        var sw = Stopwatch.StartNew();
+        while (waiting.Count > 0 && sw.ElapsedMilliseconds < 12000)
+            Pump(35);
+        root.UpdateLayout();
+    }
+    void RunTests()
+    {
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.ApplicationIdle, new Action(delegate {
+                try
+                {
+                    cfg.compact = false;
+                    cfg.opacity = 60;
+                    cfg.showCodex = true;
+                    cfg.light = false;
+                    cfg.autoDesk = false;
+                    LayoutBoard();
+                    Ready();
+                    Shot("grid");
+                    results.Add("Items " + items.Count + " icons " + cache.Count);
+                    Check("desktop scanned", items.Count > 0);
+                    Check("code shortcut",
+                          Codex == null || codexButton != null && cache.ContainsKey(IconKey(Codex)));
+                    Settings();
+                    Shot("settings");
+                    FocusMode(false);
+                    cfg.compact = true;
+                    LayoutBoard();
+                    Shot("compact");
+                    cfg.compact = false;
+                    LayoutBoard();
+                    search.Text = "pkt";
+                    Ready();
+                    Shot("results");
+                    Check("file search", Matches().Count == items.Count(i => i.name.ToLower().Contains("pkt")));
+                    Check("pinyin", Initials("微信") == "wx" && Initials("百度网盘") == "bdwp");
+                    FocusMode(false);
+                    if (stress)
+                        Stress();
+                    File.WriteAllLines("pass.log", results.ToArray());
+                }
+                catch (Exception e)
+                {
+                    File.WriteAllLines("checks.log", results.ToArray());
+                    File.WriteAllText("error.log", e.ToString());
+                    Environment.ExitCode = 1;
+                }
+                Close();
+            }));
+    }
+    byte AlphaAt(FrameworkElement el, double x, double y)
+    {
+        root.UpdateLayout();
+        var canvas =
+            new RenderTargetBitmap((int)el.ActualWidth, (int)el.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        canvas.Render(el);
+        var pixels = new byte[4];
+        canvas.CopyPixels(new Int32Rect((int)x, (int)y, 1, 1), pixels, 4, 0);
+        return pixels[3];
+    }
+    void SnapshotOnColor(string name)
+    {
+        Brush was = Background;
+        Background = new LinearGradientBrush(
+            new GradientStopCollection { new GradientStop(Color.FromRgb(28, 76, 87), 0),
+                                         new GradientStop(Color.FromRgb(172, 100, 78), .32),
+                                         new GradientStop(Color.FromRgb(246, 186, 112), .56),
+                                         new GradientStop(Color.FromRgb(44, 69, 106), .78),
+                                         new GradientStop(Color.FromRgb(18, 35, 65), 1) },
+            26);
+        Shot(name);
+        Background = was;
+    }
+    void Stress()
+    {
+        var time = Stopwatch.StartNew();
+        root.UpdateLayout();
+        var firstWidth = Width;
+        var firstHeight = Height;
+        if (Width < 1200)
+        {
+            Width = 1516;
+            Height = 804;
+            LayoutBoard();
+            root.UpdateLayout();
+        }
+        Check("live range", quickSlider != null && quickSlider.ActualWidth > 45 && quickSlider.Value == 40);
+        var card = body.Children.OfType<GlassBorder>().First();
+        int before = writeCount;
+        SetFromPoint(quickSlider, 0);
+        byte opaque = AlphaAt(card, card.ActualWidth * .5, card.ActualHeight - 9);
+        SetFromPoint(quickSlider, quickSlider.ActualWidth / 2);
+        byte mid = AlphaAt(card, card.ActualWidth * .5, card.ActualHeight - 9);
+        SetFromPoint(quickSlider, quickSlider.ActualWidth);
+        byte clear = AlphaAt(card, card.ActualWidth * .5, card.ActualHeight - 9);
+        results.Add("At 0/50/100 percent transparency, alpha was " + opaque + "/" + mid + "/" + clear);
+        Check("actual card paint at min, midpoint and max",
+              opaque >= 250 && mid >= 112 && mid < 170 && clear <= 4);
+        Check("same card survives scrub", Object.ReferenceEquals(card, body.Children[0]));
+        for (int i = 0; i < 5000; i++)
+            SetFromPoint(quickSlider, 11 + (quickSlider.ActualWidth - 22) * (i % 101) / 100.0);
+        quickSlider.Value = 44;
+        Check("no writes during 5000 pointer samples", writeCount == before && cfg.opacity == 56);
+        Pump(520);
+        Check("one deferred write", writeCount == before + 1 && ReadConfig(file).opacity == 56);
+        Settings();
+        root.UpdateLayout();
+        Check("settings slider arranged", settingSlider.ActualWidth > 150 && settingSlider.Value == 44);
+        SetFromPoint(settingSlider, 11 + (settingSlider.ActualWidth - 22) * .72);
+        FlushChanges();
+        Check("both sliders in sync", quickSlider.Value == 72 && settingSlider.Value == 72 && cfg.opacity == 28 &&
+                                          settingText.Text == "72%");
+        SetTransparency(40);
+        FlushChanges();
+        FocusMode(false);
+        Ready();
+        SnapshotOnColor("glass");
+        SetTransparency(76);
+        SnapshotOnColor("thin");
+        SetTransparency(40);
+        cfg.light = true;
+        LayoutBoard();
+        SnapshotOnColor("light");
+        cfg.light = false;
+        LayoutBoard();
+        int[] widths = { 804, 1024, 1280, 1366, 1516, 1440 };
+        int[] heights = { 570, 660, 700, 728, 804, 860 };
+        for (int i = 0; i < widths.Length; i++)
+        {
+            Width = widths[i];
+            Height = heights[i];
+            LayoutBoard();
+            root.UpdateLayout();
+            Ready();
+            var header = (Grid)root.Children[0];
+            var boxes = header.Children.Cast<FrameworkElement>()
+                            .Select(b => new Rect(b.TranslatePoint(new Point(), this), b.RenderSize))
+                            .ToList();
+            bool overlap = boxes[0].IntersectsWith(boxes[1]) || boxes[0].IntersectsWith(boxes[2]) ||
+                           boxes[1].IntersectsWith(boxes[2]);
+            results.Add("Header " + string.Join(" | ", boxes.Select(z => z.ToString())) + " height " + Height +
+                        " actual " + ActualHeight + " root " + root.ActualHeight + " body " +
+                        body.ActualHeight + " cells " + body.Children.Count);
+            if (overlap || body.ActualHeight < Height * .67)
+                Shot("overlap" + i);
+            Check("layout " + widths[i] + "x" + heights[i],
+                  !overlap && body.Children.Count == 6 && body.ActualHeight > Height * .67 &&
+                      Math.Abs(ActualWidth - widths[i]) < 1 && Math.Abs(ActualHeight - heights[i]) < 1);
+            if (i == 0 || i == 1 || i == 3 || i == 5)
+                Shot("size" + widths[i]);
+        }
+        Width = firstWidth;
+        Height = firstHeight;
+        LayoutBoard();
+        root.UpdateLayout();
+        var startData = items.First();
+        string original = startData.group;
+        cfg.custom.Add("测试分类");
+        Move(startData, "测试分类");
+        Scan();
+        Check("move survives refresh", items.First(i => i.path == startData.path).group == "测试分类");
+        Move(items.First(i => i.path == startData.path), null);
+        cfg.custom.Clear();
+        Save();
+        LoadConfig();
+        Scan();
+        Check("automatic grouping restored", items.First(i => i.path == startData.path).group == original);
+        string[] preserved = cfg.pins.ToArray();
+        cfg.opacity = 61;
+        Save();
+        cfg.opacity = 39;
+        Save();
+        File.WriteAllText(file, "<broken>");
+        LoadConfig();
+        Check("malformed layout falls back to last valid backup",
+              cfg.opacity == 61 && preserved.SequenceEqual(cfg.pins) && ReadConfig(file).opacity == 61);
+        cfg.opacity = 60;
+        Save();
+        var originalRoots = roots;
+        string sandbox = Path.Combine(dir, "dummy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(sandbox);
+        roots = new[] { sandbox };
+        Watch();
+        for (int i = 0; i < 200; i++)
+            File.WriteAllText(Path.Combine(sandbox, "test" + i + ".txt"), "");
+        for (int i = 0; i < 60; i++)
+            File.Move(Path.Combine(sandbox, "test" + i + ".txt"), Path.Combine(sandbox, "note" + i + ".md"));
+        for (int i = 60; i < 130; i++)
+            File.Delete(Path.Combine(sandbox, "test" + i + ".txt"));
+        Pump(620);
+        PollDesktopFiles();
+        Ready();
+        Check("330 file events, 130 remain",
+              items.Count == 130 && items.Count(i => i.name.EndsWith(".md")) == 60);
+        foreach (var w in watchers)
+            w.Dispose();
+        watchers.Clear();
+        roots = originalRoots;
+        Scan();
+        LayoutBoard();
+        Ready();
+        Check("desktop unchanged", items.Any(i => i.path == startData.path));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var self = Process.GetCurrentProcess();
+        long mem0 = GC.GetTotalMemory(false);
+        int handles = self.HandleCount;
+        for (int i = 0; i < 120; i++)
+        {
+            switch (i % 6)
+            {
+            case 0:
+                cfg.compact = false;
+                FocusMode(false);
+                break;
+            case 1:
+                cfg.compact = true;
+                FocusMode(false);
+                break;
+            case 2:
+                Settings();
+                break;
+            case 3:
+                FocusMode(true);
+                break;
+            case 4:
+                FocusMode(false);
+                search.Text = (i % 3 == 0 ? "doc" : "wx");
+                break;
+            case 5:
+                cfg.light = !cfg.light;
+                FocusMode(false);
+                break;
+            }
+            root.UpdateLayout();
+            if (i % 12 == 0)
+                Pump(10);
+        }
+        cfg.light = false;
+        cfg.compact = false;
+        FocusMode(false);
+        Ready();
+        Pump(250);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        self.Refresh();
+        long mem1 = GC.GetTotalMemory(false);
+        results.Add("Managed memory delta " + (mem1 - mem0) / 1024 + " KB, handles delta " +
+                    (self.HandleCount - handles));
+        Check("120 transitions, bounded managed memory", mem1 - mem0 < 32 * 1024 * 1024);
+        Check("handle growth bounded", self.HandleCount - handles < 100);
+        Check("theme and visibility restored", body.Children.Count == 6 && cfg.opacity == 60 && !focus && !setup);
+        SetTransparency(31);
+        FlushChanges();
+        Check("flush before close", ReadConfig(file).opacity == 69);
+        SetTransparency(40);
+        FlushChanges();
+        results.Add("Elapsed " + time.ElapsedMilliseconds + " ms");
+    }
+}

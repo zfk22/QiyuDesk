@@ -2,6 +2,16 @@
 
 项目开始使用 Git 前，曾分别保存源码与可执行程序。这里按归档顺序导入，每个标签的 `src/` 都保留该版源码包内的原始文件及编码。Git 提交时间记录导入时间，以下时间取自本地归档（UTC+8）。
 
+未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
+
+## [v1.2.0 · 独立入口与透明度滑杆](https://github.com/zfk22/QiyuDesk/releases/tag/v1.2.0)
+
+2026-12-14 02:46:29 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.2.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.2.0/QiyuDesk-1.2.0-Windows-x64.zip) · [与 v1.0.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.0.0...v1.2.0)
+
+- 桌面存在 Codex 快捷方式时显示单独入口，可在设置中隐藏。
+- 顶栏和设置页提供可拖动的透明度滑杆，分区增加细颗粒、渐变和圆角描边。
+- 改为后台读取图标，合并文件变化事件，并在配置损坏或资源管理器重启后尝试恢复。
+
 ## [v1.0.0 · 桌面分区与壁纸共存](https://github.com/zfk22/QiyuDesk/releases/tag/v1.0.0)
 
 2026-12-13 20:27:54 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.0.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.0.0/QiyuDesk-1.0.0-Windows-x64.zip)
@@ -16,4 +26,5 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
+| [v1.2.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.2.0) | `805155e960f40e091681e445dab0f67b00dfe0cd94f873e823c84b99fa395e9b` |
 | [v1.0.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.0.0) | `90a442e639d702e24a53362da11bc0794003c1ce12bdfb9eb9057b12ee6ae46e` |

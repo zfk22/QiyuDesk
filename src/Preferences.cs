@@ -1,0 +1,327 @@
+﻿using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Threading;
+using System.Xml.Serialization;
+using Forms = System.Windows.Forms;
+using Path = System.IO.Path;
+using Microsoft.Win32;
+using System.Runtime.InteropServices;
+using System.Windows.Automation;
+partial class Qiyu
+{
+    Slider quickSlider, settingSlider;
+    TextBlock quickText, settingText;
+    GlassBorder sample;
+    bool changing;
+    Slider SliderControl(double width)
+    {
+        var s = new Slider { Style = (Style)FindResource("GlassSlider"),
+                             Minimum = 0,
+                             Maximum = 100,
+                             Value = 100 - cfg.opacity,
+                             SmallChange = 1,
+                             LargeChange = 5,
+                             TickFrequency = 1,
+                             IsSnapToTickEnabled = true,
+                             IsMoveToPointEnabled = false,
+                             Cursor = Cursors.Hand,
+                             Foreground = accent,
+                             Background = B(cfg.light ? "#35133555" : "#48D9EDF9"),
+                             Width = width,
+                             ToolTip = "向右拖动让分区更透明，方向键每次调 1%" };
+        AutomationProperties.SetName(s, "分区透明度");
+        AutomationProperties.SetHelpText(s, "向右更透明，向左更实");
+        s.ValueChanged += (sender, e) => SetTransparency((int)Math.Round(e.NewValue));
+        // Dragging from the track and dragging from the thumb use identical coordinates.
+        bool held = false;
+        s.PreviewMouseLeftButtonDown += (sender, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+            e.Handled = true;
+            s.Focus();
+            held = s.CaptureMouse();
+            SetFromPoint(s, e.GetPosition(s).X);
+        };
+        s.PreviewMouseMove += (sender, e) =>
+        {
+            if (held && s.IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed)
+            {
+                SetFromPoint(s, e.GetPosition(s).X);
+                e.Handled = true;
+            }
+        };
+        s.PreviewMouseLeftButtonUp += (sender, e) =>
+        {
+            if (!held)
+                return;
+            SetFromPoint(s, e.GetPosition(s).X);
+            held = false;
+            s.ReleaseMouseCapture();
+            e.Handled = true;
+            FlushChanges();
+        };
+        s.LostMouseCapture += delegate
+        {
+            held = false;
+            FlushChanges();
+        };
+        s.PreviewMouseWheel += (sender, e) =>
+        {
+            if (!s.IsKeyboardFocusWithin)
+                return;
+            s.Value += e.Delta > 0 ? 1 : -1;
+            e.Handled = true;
+        };
+        return s;
+    }
+    void SetFromPoint(Slider s, double x)
+    {
+        s.Value = Math.Round(Math.Max(0, Math.Min(1, (x - 11) / Math.Max(1, s.ActualWidth - 22))) * 100);
+    }
+    void SetTransparency(int value)
+    {
+        if (changing)
+            return;
+        changing = true;
+        try
+        {
+            int n = Math.Min(100, Math.Max(0, value));
+            bool different = cfg.opacity != 100 - n;
+            cfg.opacity = 100 - n;
+            Tint();
+            if (quickSlider != null)
+                quickSlider.Value = n;
+            if (settingSlider != null)
+                settingSlider.Value = n;
+            if (quickText != null)
+                quickText.Text = n + "%";
+            if (settingText != null)
+                settingText.Text = n + "%";
+            if (different)
+                ScheduleSave();
+        }
+        finally
+        {
+            changing = false;
+        }
+    }
+    Border SelectButton(string name, bool on, Action click)
+    {
+        var button = Btn(name, click);
+        button.Padding = new Thickness(13, 6, 13, 6);
+        var text = (TextBlock)button.Child;
+        var rest = on ? action : Brushes.Transparent;
+        button.Background = rest;
+        text.Foreground = on ? actionInk : muted;
+        if (on)
+            text.FontWeight = FontWeights.SemiBold;
+        button.MouseEnter += delegate
+        {
+            if (on)
+                button.Background = rest;
+        };
+        button.MouseLeave += delegate
+        {
+            button.Background = rest;
+        };
+        button.GotKeyboardFocus += delegate
+        {
+            if (on)
+                button.Background = rest;
+        };
+        button.LostKeyboardFocus += delegate
+        {
+            button.Background = rest;
+        };
+        return button;
+    }
+    Border Choose(string a, string b, bool second, Action change)
+    {
+        var row = Row();
+        row.Children.Add(SelectButton(a, !second, delegate {
+            if (second)
+                change();
+        }));
+        row.Children.Add(SelectButton(b, second, delegate {
+            if (!second)
+                change();
+        }));
+        return new Border { Background = well, CornerRadius = new CornerRadius(11), Padding = new Thickness(3),
+                            Child = row, VerticalAlignment = VerticalAlignment.Center };
+    }
+    void Options()
+    {
+        var all = new DockPanel();
+        var stack = new StackPanel();
+        var head = new DockPanel { Margin = new Thickness(2, 0, 0, 15) };
+        Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
+        Add(head, T("偏好设置", 21, ink, true), Dock.Left);
+        head.Children.Add(new TextBlock { Text = "栖屿   1.2", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+                                          VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
+        Add(all, head, Dock.Top);
+        var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        Add(lower, SelectButton("完成", true, delegate { FocusMode(false); }), Dock.Right);
+        Add(lower, Btn("退出栖屿", delegate { Close(); }), Dock.Left);
+        Add(lower, Btn("打开配置目录", delegate { Explore(dir, false); }), Dock.Left);
+        Add(all, lower, Dock.Bottom);
+        Action<string, FrameworkElement> lineItem = (title, ctl) =>
+        {
+            var row = new DockPanel { Margin = new Thickness(4, 5, 4, 5), MinHeight = 33 };
+            Add(row, ctl, Dock.Right);
+            row.Children.Add(T(title, 14));
+            stack.Children.Add(row);
+        };
+        Action divider = delegate
+        {
+            stack.Children.Add(
+                new Border { Height = 1, Background = line, Margin = new Thickness(4, 11, 4, 11) });
+        };
+        var bar = new DockPanel { Margin = new Thickness(4, 0, 5, 0) };
+        settingText = T((100 - cfg.opacity) + "%", 15, accent, true);
+        Add(bar, settingText, Dock.Right);
+        bar.Children.Add(T("分区透明度", 15, ink, true));
+        stack.Children.Add(bar);
+        settingSlider = SliderControl(double.NaN);
+        settingSlider.Margin = new Thickness(1, 4, 1, 0);
+        stack.Children.Add(settingSlider);
+        var scale = new DockPanel { Margin = new Thickness(4, 0, 5, 9) };
+        Add(scale, T("透明", 11.5, muted), Dock.Right);
+        scale.Children.Add(T("实色", 11.5, muted));
+        stack.Children.Add(scale);
+        // The preview card sits on a two-tone strip, separate from the readable settings surface.
+        var backing = new Grid { Height = 65, Margin = new Thickness(3, 0, 3, 9) };
+        var gradient = new LinearGradientBrush(
+            new GradientStopCollection { new GradientStop(Color.FromRgb(28, 61, 90), 0),
+                                         new GradientStop(Color.FromRgb(66, 142, 151), .45),
+                                         new GradientStop(Color.FromRgb(226, 169, 108), 1) },
+            24);
+        Put(backing, new Border { CornerRadius = new CornerRadius(16), Background = gradient }, 0);
+        var preview = Row();
+        preview.Children.Add(GroupIcon(0));
+        var previewName = Readable(T("项目文件夹", 14, null, true));
+        previewName.Margin = new Thickness(10, 0, 12, 0);
+        preview.Children.Add(previewName);
+        preview.Children.Add(Readable(T("实时预览", 12, muted)));
+        sample = Card(preview, 0, 13);
+        sample.mark = 0;
+        sample.Margin = new Thickness(10, 7, 10, 7);
+        sample.Padding = new Thickness(12, 0, 12, 0);
+        Put(backing, sample, 0);
+        stack.Children.Add(backing);
+        lineItem("外观", Choose("深色", "浅色", cfg.light, delegate {
+                     cfg.light = !cfg.light;
+                     Save();
+                     LayoutBoard();
+                 }));
+        lineItem("桌面布局", Choose("分区", "紧凑", cfg.compact, delegate {
+                     cfg.compact = !cfg.compact;
+                     Save();
+                     LayoutBoard();
+                 }));
+        lineItem("分区内打开方式", Choose("双击", "单击", cfg.single, delegate {
+                     cfg.single = !cfg.single;
+                     Save();
+                     Draw();
+                 }));
+        if (Codex != null)
+            lineItem("左上角 Codex 图标", Choose("隐藏", "显示", cfg.showCodex, delegate {
+                         cfg.showCodex = !cfg.showCodex;
+                         Save();
+                         LayoutBoard();
+                     }));
+        divider();
+        lineItem("桌面模式", Choose("关闭", "开启", cfg.autoDesk, delegate {
+                     if (cfg.autoDesk)
+                         Release();
+                     else
+                         EnableDesk(true);
+                     Draw();
+                 }));
+        var hint = T(activeDesk     ? "原生桌面图标已隐藏，退出栖屿时自动恢复。"
+                     : cfg.autoDesk ? "等待连接桌面。请先退出 iTop。"
+                                    : "开启后会隐藏原生图标，保留动态壁纸。",
+                     12, muted);
+        hint.Margin = new Thickness(4, 0, 4, 7);
+        stack.Children.Add(hint);
+        lineItem("开机启动", Choose("关闭", "开启", Startup(), ToggleStartup));
+        divider();
+        var entry = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
+        var field = new Grid();
+        var tb = new TextBox { MaxLength = 10,
+                               FontSize = 14,
+                               Background = Brushes.Transparent,
+                               Foreground = ink,
+                               BorderThickness = new Thickness(0),
+                               CaretBrush = ink,
+                               Padding = new Thickness(7, 6, 7, 6) };
+        var placeholder = T("输入分区名称", 13, muted);
+        placeholder.IsHitTestVisible = false;
+        placeholder.Margin = new Thickness(10, 0, 0, 0);
+        tb.TextChanged += delegate
+        {
+            placeholder.Visibility = tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        Put(field, placeholder, 0);
+        Put(field, tb, 0);
+        Action create = delegate
+        {
+            var g = tb.Text.Trim();
+            if (g == "" || Groups().Contains(g))
+            {
+                Tell("请输入未使用的分区名称");
+                return;
+            }
+            cfg.custom.Add(g);
+            Save();
+            board = (Groups().Count - 1) / 6;
+            FocusMode(false);
+        };
+        tb.KeyDown += (s, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                create();
+                e.Handled = true;
+            }
+        };
+        Add(entry, Btn("＋  新建分区", create), Dock.Right);
+        entry.Children.Add(new Border { Child = field, Background = well, CornerRadius = new CornerRadius(10),
+                                        BorderThickness = new Thickness(1), BorderBrush = line });
+        stack.Children.Add(entry);
+        foreach (var name in cfg.custom)
+            lineItem(name, Btn("撤销分区", delegate {
+                         if (MessageBox.Show(this,
+                                             "「" + name + "」中的项目将恢复自动分类，文件保持原位。继续吗？",
+                                             "撤销分区", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                             return;
+                         cfg.rules.RemoveAll(r => r.group == name);
+                         cfg.custom.Remove(name);
+                         Save();
+                         Scan();
+                         Draw();
+                     }));
+        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                                        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        all.Children.Add(scroll);
+        var frame = Shell(all, 20, 22, prefsSkin);
+        frame.Width = Math.Min(540, Width * .76);
+        frame.Margin = new Thickness(6);
+        frame.HorizontalAlignment = HorizontalAlignment.Center;
+        frame.VerticalAlignment = VerticalAlignment.Center;
+        Put(body, frame, 0);
+        Grid.SetRowSpan(body, 2);
+    }
+}

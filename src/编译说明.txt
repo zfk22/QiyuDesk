@@ -1,5 +1,21 @@
-﻿栖屿桌面，C# / WPF / .NET Framework 4.x
-在 64 位 Windows 上将压缩包解压到单独的可写目录，打开此目录下的 PowerShell，运行 .\build.ps1 生成 Qiyu.exe。
-App.cs 负责界面、布局、文件监听、快捷键和守护逻辑。Desk.cs 封装 Win32 接口。logo.ico 为嵌入图标。
-运行 .\Qiyu.exe --test 会使用相对路径 testdata 作为独立配置目录，并在当前目录写入预览图和日志，图中含本机文件名，请勿公开上传。
-运行 .\verify.ps1 会在 harness 目录重新构建图标恢复测试程序。它以屏幕外测试窗口模拟原生桌面图标层。
+﻿栖屿桌面 1.2  ·  Windows x64
+
+编译
+将压缩包完整解压到单独的可写目录。在此目录打开 PowerShell，运行 .\build.ps1，即可在同目录生成 Qiyu.exe。
+使用 Windows 自带的 .NET Framework 4.x 64 位编译器和 WPF。无需 NuGet 或额外的 .NET SDK。
+重编译时使用未运行的文件名。当前交付的中文名称为“栖屿桌面.exe”。
+
+文件
+• App.cs 负责应用生命周期、扫描、分类、搜索、拖动和常用栏。
+• Desk.cs 封装 Windows 桌面图标层定位、恢复和窗口顺序。
+• Reliability.cs 负责异步图标读取、文件监听、配置保存及恢复、桌面重连。
+• Visuals.cs 绘制面板材质、顶栏与分区。Preferences.cs 和 Theme.xaml 提供设置与透明度交互。
+• Diagnostics.cs 为独立测试入口，logo.ico 是程序图标。系统应用图标按本机实际安装读取。
+• Codex.lnk 位于桌面时会显示独立入口。支持从 %LOCALAPPDATA%\QiyuDesk\icons\ 读取本机 Codex.png 或 Codex.ico，缺少时使用系统提供的图标。源码包不带第三方应用图标。
+
+验证
+• 启动 .\Qiyu.exe --preview 可进入带任务栏按钮的独立交互预览。设置在临时目录，桌面模式及开机启动不会启用。
+• 在空白测试目录内运行编译结果，传入 --test --stress。测试进程会读本机桌面，生成 testdata、PNG 和 pass.log。如失败请检查 error.log。测试文件操作仅在模拟目录中进行，界面预览图可能包含本机文件名，请勿随意公开。
+• 运行 .\verify.ps1 会编译专用的 QA_ISOLATED 测试副本。它在独立目录和屏幕外测试窗口里进行正常退出、异常恢复、重复启动和桌面窗口替换测试。不要使用该副本作为日常桌面。
+• 在程序尚未运行时，通过 --verify-start 启动正式版，约 5 秒后可查看 %LOCALAPPDATA%\QiyuDesk\last-start.txt 的状态。
+• 个人布局与测试截图都不包含在源码中。
