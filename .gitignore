@@ -33,6 +33,7 @@ qa-config/
 *.mp4
 !docs/images/desktop.png
 !docs/images/compact.png
+!docs/images/resize-guides.png
 
 # Credentials and signing keys
 .env*

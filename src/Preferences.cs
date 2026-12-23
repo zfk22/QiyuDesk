@@ -214,7 +214,7 @@ partial class Qiyu
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
         Add(head, Btn("管理分类栏", ManageSections, "新建、删除或恢复分类栏，重置位置与大小"), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.7.1", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.8.0", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };

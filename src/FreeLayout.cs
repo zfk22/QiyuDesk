@@ -27,7 +27,9 @@ partial class Qiyu
         public SectionView view;
         public Handle handle;
         public Rect initial;
-        public Point pointer;
+        public Point pointer, last;
+        public EdgeMatch xMatch, yMatch;
+        public ResizeOverlay overlay;
         public bool active;
         public int oldZ;
         public SectionView swap;
@@ -130,7 +132,7 @@ partial class Qiyu
             b.HorizontalAlignment = HorizontalAlignment.Left;
             b.VerticalAlignment = VerticalAlignment.Top;
             AutomationProperties.SetName(b, spec.name + " 分类栏");
-            AutomationProperties.SetHelpText(b, "拖动标题移动，拖动边框调整大小，右键打开分类栏菜单");
+            AutomationProperties.SetHelpText(b, "拖动标题移动，拖动边框调整大小并显示对齐线，按住 Shift 自由调整，右键打开分类栏菜单");
             Panel.SetZIndex(b, views.Count);
             PlaceSection(view, SectionRect(spec, view.small, area));
             WireSection(view);
@@ -282,7 +284,7 @@ partial class Qiyu
 
     // Magnetic guides are optional. Holding Shift bypasses alignment without
     // changing the pointer anchor or requiring a different editing mode.
-    double SnapAxis(SectionView v, double position, double span, bool xAxis, bool move, bool start, double maximum)
+    double SnapMoveAxis(SectionView v, double position, double span, bool xAxis, double maximum)
     {
         double gap = v.small ? 10 : 14;
         double best = 5.001, offset = 0;
@@ -295,15 +297,11 @@ partial class Qiyu
                 offset = target - value;
             }
         };
-        if (position <= 0 || position >= maximum || (move && position + span >= maximum))
+        if (position <= 0 || position + span >= maximum)
             return position;
         testGuide(position, 0);
-        testGuide(position, maximum);
-        if (move)
-        {
-            testGuide(position + span, maximum);
-            testGuide(position + span * .5, maximum * .5);
-        }
+        testGuide(position + span, maximum);
+        testGuide(position + span * .5, maximum * .5);
         foreach (var other in views)
         {
             if (other == v)
@@ -311,17 +309,10 @@ partial class Qiyu
             Rect reference = sectionDrag != null && other == sectionDrag.swap ? sectionDrag.swapFrame : other.frame;
             double a = xAxis ? reference.Left : reference.Top;
             double b = xAxis ? reference.Right : reference.Bottom;
-            if (move || start)
-            {
-                testGuide(position, a);
-                testGuide(position, b + gap);
-            }
-            if (move || !start)
-            {
-                double end = move ? position + span : position;
-                testGuide(end, b);
-                testGuide(end, a - gap);
-            }
+            testGuide(position, a);
+            testGuide(position, b + gap);
+            testGuide(position + span, b);
+            testGuide(position + span, a - gap);
         }
         return position + offset;
     }
@@ -336,33 +327,35 @@ partial class Qiyu
             double x = original.X + diff.X, y = original.Y + diff.Y;
             if (snap)
             {
-                x = SnapAxis(v, x, original.Width, true, true, false, area.Width);
-                y = SnapAxis(v, y, original.Height, false, true, false, area.Height);
+                x = SnapMoveAxis(v, x, original.Width, true, area.Width);
+                y = SnapMoveAxis(v, y, original.Height, false, area.Height);
             }
             return new Rect(Bound(x, 0, area.Width - original.Width), Bound(y, 0, area.Height - original.Height),
                             original.Width, original.Height);
         }
         double l = original.Left, t = original.Top, r = original.Right, b = original.Bottom;
-        if ((drag.handle & Handle.Left) != 0)
+        // Use the proposed rectangle for both axes, so the order of X/Y
+        // processing never changes which adjacent gaps are eligible.
+        bool left = (drag.handle & Handle.Left) != 0, top = (drag.handle & Handle.Top) != 0;
+        bool right = (drag.handle & Handle.Right) != 0, bottom = (drag.handle & Handle.Bottom) != 0;
+        double x1 = left ? Bound(l + diff.X, 0, r - min.Width) : l;
+        double x2 = right ? Bound(r + diff.X, l + min.Width, area.Width) : r;
+        double y1 = top ? Bound(t + diff.Y, 0, b - min.Height) : t;
+        double y2 = bottom ? Bound(b + diff.Y, t + min.Height, area.Height) : b;
+        var proposed = new Rect(x1, y1, x2 - x1, y2 - y1);
+        if (!snap)
         {
-            l += diff.X;
-            l = Bound(snap ? SnapAxis(v, l, 0, true, false, true, area.Width) : l, 0, r - min.Width);
+            drag.xMatch = drag.yMatch = new EdgeMatch();
+            return proposed;
         }
-        if ((drag.handle & Handle.Top) != 0)
-        {
-            t += diff.Y;
-            t = Bound(snap ? SnapAxis(v, t, 0, false, false, true, area.Height) : t, 0, b - min.Height);
-        }
-        if ((drag.handle & Handle.Right) != 0)
-        {
-            r += diff.X;
-            r = Bound(snap ? SnapAxis(v, r, 0, true, false, false, area.Width) : r, l + min.Width, area.Width);
-        }
-        if ((drag.handle & Handle.Bottom) != 0)
-        {
-            b += diff.Y;
-            b = Bound(snap ? SnapAxis(v, b, 0, false, false, false, area.Height) : b, t + min.Height, area.Height);
-        }
+        if (left)
+            l = ResizeEdge(drag, proposed, l + diff.X, 0, r - min.Width, area.Width, true, true, ref drag.xMatch);
+        if (top)
+            t = ResizeEdge(drag, proposed, t + diff.Y, 0, b - min.Height, area.Height, false, true, ref drag.yMatch);
+        if (right)
+            r = ResizeEdge(drag, proposed, r + diff.X, l + min.Width, area.Width, area.Width, true, false, ref drag.xMatch);
+        if (bottom)
+            b = ResizeEdge(drag, proposed, b + diff.Y, t + min.Height, area.Height, area.Height, false, false, ref drag.yMatch);
         return new Rect(l, t, r - l, b - t);
     }
     void BeginSectionDrag(SectionView v, Handle handle, Point p)
@@ -413,7 +406,8 @@ partial class Qiyu
         if (drag == null)
             return;
         var v = drag.view;
-        if (!drag.active)
+        bool starting = !drag.active;
+        if (starting)
         {
             var diff = current - drag.pointer;
             if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance &&
@@ -425,9 +419,12 @@ partial class Qiyu
             v.card.BorderBrush = GroupColor(v.card.mark);
             ToolTipService.SetIsEnabled(v.card, false);
         }
-        Rect next = DragBounds(drag, current, Workspace(), snap);
-        bool swapChanged = PreviewSwap(drag, ref next, snap && new Rect(Workspace()).Contains(current));
-        if (next == v.frame && !swapChanged)
+        drag.last = current;
+        Size area = Workspace();
+        Rect next = DragBounds(drag, current, area, snap);
+        ShowResizeGuides(drag, next);
+        bool swapChanged = PreviewSwap(drag, ref next, snap && new Rect(area).Contains(current));
+        if (next == v.frame && !swapChanged && !starting)
             return;
         PlaceSection(v, next);
         ClipLowerSections();
@@ -445,6 +442,13 @@ partial class Qiyu
         if (drag == null)
             return;
         sectionDrag = null;
+        if (drag.overlay != null)
+        {
+            var owner = drag.overlay.Parent as Panel;
+            if (owner != null)
+                owner.Children.Remove(drag.overlay);
+            drag.overlay = null;
+        }
         var v = drag.view;
         var b = v.card;
         if (b.IsMouseCaptured)

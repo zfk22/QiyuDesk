@@ -4,6 +4,14 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## v1.8.0 · 分类栏对齐辅助线
+
+2026-12-23 · [对齐逻辑](src/ResizeGuides.cs) · [专项验证](src/ResizeGuideChecks.cs)
+
+- 拖动上边或下边时显示横向对齐线，拖动左右边时显示竖向对齐线。拖动角点时，两条轴可以独立吸附和释放。
+- 边缘相距约 5 DIP 时吸附，继续拖到超过 8 DIP 就能脱开。长线表示同边齐平，短刻度表示相邻框的默认留缝。按住 `Shift` 可以自由调整。
+- 松开鼠标保存，`Esc` 取消，`Ctrl + Z` 撤销。本次拖动结束、失去鼠标捕获或工作区变化时，移除辅助线。
+
 ## [v1.7.1 · 浅色文字与混合排版](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1)
 
 2026-12-14 11:32:33 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.7.1/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip) · [与 v1.7.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.7.0...v1.7.1)
@@ -73,6 +81,7 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
+| v1.8.0 | `c8d3d131f023b6b1b15c1118fcf599ceae856ab3ab09dd109b495cc1b5b9b7a6` |
 | [v1.7.1](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1) | `90521de900fb0b693102843bb86797ac4dc26022e5bea5be856d1d4a6c75ee8a` |
 | [v1.7.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.0) | `f394d22d48903ffa063053295884719558ce2d84ac113ac53afa54e59a36c375` |
 | [v1.6.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.6.0) | `3224f1fefb431bfb3c38d06b64d849de7bd7dd88f50b55f5b3b04285edab5485` |

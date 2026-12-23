@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.7.1.0")]
+[assembly:System.Reflection.AssemblyVersion("1.8.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -447,6 +447,7 @@ partial class Qiyu : Window
         Deactivated += OnPanelDeactivated;
         Deactivated += delegate { CancelSectionDrag(); };
         PreviewKeyDown += Keys;
+        PreviewKeyUp += (sender, e) => RefreshDragModifier(e);
         PreviewMouseDown += delegate
         {
             ClearSelection();
@@ -602,6 +603,8 @@ partial class Qiyu : Window
         {
             if (e.Key == Key.Escape)
                 CancelSectionDrag();
+            else
+                RefreshDragModifier(e);
             e.Handled = true;
             return;
         }

@@ -678,6 +678,13 @@ partial class Qiyu
                     cfg.autoDesk = false;
                     LayoutBoard();
                     Ready();
+                    if (Environment.GetCommandLineArgs().Contains("--guides-only"))
+                    {
+                        CheckResizeGuides();
+                        File.WriteAllLines("pass.log", results.ToArray());
+                        Close();
+                        return;
+                    }
                     if (Environment.GetCommandLineArgs().Contains("--type-only"))
                     {
                         CheckDayType();
@@ -705,6 +712,7 @@ partial class Qiyu
                     CheckDayType();
                     LayerChecks();
                     LayoutChecks();
+                    CheckResizeGuides();
                     CheckMotion();
                     Settings();
                     Shot("settings");

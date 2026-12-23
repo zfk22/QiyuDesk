@@ -2,7 +2,7 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**[下载 v1.7.1 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)**　[11 秒动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**当前源码 v1.8.0**　[GitHub 下载 v1.7.1 · Windows x64](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)　[v1.7.1 动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
 ![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
 
@@ -14,6 +14,14 @@
 ![浅色紧凑视图，分类栏收在屏幕下方](docs/images/compact.png)
 
 </details>
+
+## 对齐分类栏
+
+拖动一个分类栏的下边缘，接近旁边分类栏的底边时会出现一条细线。松手即可对齐。拖动角点时可以同时对齐两个方向。
+
+![在右下角调整宽高时，同时对齐右侧和下方的分类栏](docs/images/resize-guides.png)
+
+下面的便携包链接指向 v1.7.1。要从源码体验 v1.8.0 的对齐辅助线，请参阅[从源码编译](#从源码编译)。
 
 ## 第一次使用
 
@@ -36,7 +44,7 @@
 | 搜索 / 刷新图标 | `Ctrl + F` / `F5` |
 | 调整透明度 | 拖动右上角滑杆，在设置中另调背景雾化 |
 | 选择打开方式或以管理员身份运行 | 右键项目，按文件类型显示可用选项 |
-| 移动或缩放分类栏 | 拖动标题、四边或四角 |
+| 移动或缩放分类栏 | 拖动标题移动，拖动边框或角点调整大小。按住 `Shift` 临时关闭吸附，按 `Esc` 取消 |
 | 恢复已删除的分类栏 | `Ctrl + Z` 撤销布局更改，或在分类管理中恢复。删除分类栏不会删除文件 |
 | 展开分类或返回 | 单击分类标题展开，按 `Esc` 返回。设置中可关闭界面动效 |
 
@@ -75,13 +83,15 @@ Get-Content -LiteralPath $pass -Tail 8
 
 `.\verify.ps1` 单独构建隔离测试程序，检查图标恢复和配置保存。只检查文字渲染时可将上面的参数换成 `'--test','--type-only'`。只检查动画压力测试时可使用 `'--test','--motion-only','--stress'`。
 
+只检查对齐辅助线时，使用 `'--test','--guides-only'`。再追加 `'--guide-long'`，可在展开和紧凑布局下各验证 1024 次吸附与取消。测试使用隔离配置，读取桌面用于构建界面。
+
 ## 本版变更
 
-**[v1.7.1 · 浅色文字与混合排版](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1)**
+**v1.8.0 · 分类栏对齐辅助线**
 
-- 移除浅色模式下文件名、标题、时钟和工具栏文字的白色重影，保留深色主题的原有绘制方式。
-- 中文和西文使用微软雅黑 UI 与 Segoe UI，调整字号、行距、数量标记和玻璃表面的明暗。
-- 新增四档渲染比例的文字亮边检测，覆盖主题切换、搜索、紧凑布局和设置预览。
+- 拖动上边或下边时显示横向对齐线，拖动左右边时显示竖向对齐线。拖动角点时，两条轴可以独立吸附和释放。
+- 边缘相距约 5 DIP 时吸附，继续拖到超过 8 DIP 就能脱开。长线表示同边齐平，短刻度表示相邻框的默认留缝。按住 `Shift` 可以自由调整。
+- 松开鼠标保存，`Esc` 取消，`Ctrl + Z` 撤销。本次拖动结束、失去鼠标捕获或工作区变化时，移除辅助线。
 
 [更新记录](CHANGELOG.md)列出了归档时间、版本差异和原始程序的 SHA-256。项目早期开发使用本地归档，Git 历史按可核验的源码快照顺序重建。
 
