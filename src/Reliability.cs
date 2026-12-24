@@ -475,6 +475,9 @@ partial class Qiyu
             {
                 File.WriteAllLines(Path.Combine(dir, "last-start.txt"), new[] {
                     "Version " + typeof(Qiyu).Assembly.GetName().Version,
+                    "Process " + desktopPid,
+                    "Launch " + launchMode,
+                    "Job " + JobState(),
                     "Desktop " + activeDesk,
                     "Icons hidden " + (watched != IntPtr.Zero && !Desk.IsWindowVisible(watched)),
                     "Guard " + (helper != null && !helper.HasExited),

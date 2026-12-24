@@ -702,6 +702,15 @@ partial class Qiyu
                     Shot("grid");
                     results.Add("Items " + items.Count + " icons " + cache.Count);
                     Check("desktop scanned", items.Count > 0);
+                    Check("allowed launcher can start a desktop session",
+                          CanLaunchIndependently(new string[0], 0x2800) &&
+                          CanLaunchIndependently(new[] { "--startup", "--verify-start" }, 0x2800));
+                    Check("regular and restricted jobs keep their policy",
+                          !new uint[] { 0, 0x0800, 0x2000, 0x2808, 0x4000, 0x6000 }.Any(
+                              flags => CanLaunchIndependently(new[] { "--startup" }, flags)));
+                    Check("no extra launch for helper, tools, or child",
+                          !new[] { "--guard", "--preview", "--gesture-preview", "--test", DesktopChild, "sample" }
+                              .Any(arg => CanLaunchIndependently(new[] { "--startup", arg }, 0x2800)));
                     Check("code shortcut",
                           Codex == null || codexButton != null && cache.ContainsKey(IconKey(Codex)));
                     GestureChecks();

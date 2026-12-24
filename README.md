@@ -2,7 +2,7 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**当前源码 v1.8.0**　[GitHub 下载 v1.7.1 · Windows x64](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)　[v1.7.1 动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**当前源码 v1.8.1**　[GitHub 下载 v1.7.1 · Windows x64](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)　[v1.7.1 动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
 ![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
 
@@ -21,7 +21,7 @@
 
 ![在右下角调整宽高时，同时对齐右侧和下方的分类栏](docs/images/resize-guides.png)
 
-下面的便携包链接指向 v1.7.1。要从源码体验 v1.8.0 的对齐辅助线，请参阅[从源码编译](#从源码编译)。
+下面的便携包链接指向 v1.7.1。要从源码体验 v1.8.1 的独立启动和对齐辅助线，请参阅[从源码编译](#从源码编译)。
 
 ## 第一次使用
 
@@ -85,7 +85,13 @@ Get-Content -LiteralPath $pass -Tail 8
 
 只检查对齐辅助线时，使用 `'--test','--guides-only'`。再追加 `'--guide-long'`，可在展开和紧凑布局下各验证 1024 次吸附与取消。测试使用隔离配置，读取桌面用于构建界面。
 
+`./verify-launch.ps1` 在隔离目录中模拟安装器关闭，验证主程序、图标保护和主动退出。启动受 Windows 作业限制时遵循启动方的策略。诊断记录保存在 `%LOCALAPPDATA%\QiyuDesk\lifetime.log`。脚本升级时请以新生成的 `last-start.txt` 中的 Process 和版本号确认实际进程。
+
 ## 本版变更
+
+**v1.8.1 · 独立启动**
+
+从允许独立启动的临时命令环境打开栖屿后，关闭启动器仍能继续使用桌面。原有登录项和托盘退出方式保持不变。
 
 **v1.8.0 · 分类栏对齐辅助线**
 

@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.8.1.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -115,6 +115,8 @@ partial class Qiyu : Window
                 dir = Path.GetFullPath("testdata");
                 session += "test" + Process.GetCurrentProcess().Id;
             }
+            if (!test && !preview && StartDesktopSession(args))
+                return;
             bool created;
             wake = new EventWaitHandle(false, EventResetMode.AutoReset, session, out created);
             if (!created)
@@ -124,6 +126,13 @@ partial class Qiyu : Window
                 return;
             }
             var app = new Application();
+            if (!test && !preview)
+            {
+                using (var self = Process.GetCurrentProcess())
+                    desktopPid = self.Id;
+                RecordLifetime("start mode=" + launchMode + " job=" + JobState());
+                app.SessionEnding += (sender, end) => { exitReason = "session-" + end.ReasonSessionEnding; };
+            }
             app.DispatcherUnhandledException += (sender, error) =>
             {
                 if (test)
@@ -134,9 +143,12 @@ partial class Qiyu : Window
                     app.Shutdown(1);
                     return;
                 }
+                exitReason = "ui-error";
                 Log("UI", error.Exception);
             };
-            app.Run(new Qiyu(args.Contains("--startup")));
+            int result = app.Run(new Qiyu(args.Contains("--startup")));
+            if (!test && !preview)
+                RecordLifetime("exit reason=" + exitReason + " code=" + result);
         }
         catch (Exception e)
         {
@@ -145,6 +157,8 @@ partial class Qiyu : Window
                 File.WriteAllText("error.log", e.ToString());
             else if (!args.Contains("--guard"))
             {
+                if (desktopPid != 0)
+                    RecordLifetime("exit reason=error");
                 Log("Start", e);
                 MessageBox.Show(e.Message, "栖屿桌面");
             }
@@ -388,7 +402,7 @@ partial class Qiyu : Window
                     Release();
                     HidePanel();
                 });
-                m.Items.Add("退出栖屿", null, delegate { Close(); });
+                m.Items.Add("退出栖屿", null, delegate { ExitFromMenu(); });
                 Watch();
                 SystemParameters.StaticPropertyChanged += ScreenChange;
                 if (cfg.autoDesk)
