@@ -79,7 +79,7 @@ sealed class FileLabel : Decorator
 // All visible cards share the same material, allowing live scrubbing without recreating controls.
 sealed class GlassSkin
 {
-    public Brush Body, Sheen, Inner, Grain;
+    public Brush Body, Sheen, Inner, Grain, Header, Caption;
     public Pen Rim;
     public Pen[] Shadow;
     public Brush[] Bloom = new Brush[6];
@@ -118,6 +118,8 @@ sealed class GlassSkin
     public GlassSkin(bool day)
     {
         light = day;
+        Header = CaptionLight.Create(day);
+        Caption = CaptionLight.Create(day);
         Grain = new ImageBrush(Frost()) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute,
                                           Viewport = new Rect(0, 0, 96, 96), Stretch = Stretch.Fill };
         string[] accents = { "#FFCD82", "#83C9FF", "#5EE6D2", "#C2ADFF", "#FF899E", "#B1E686" };
@@ -187,7 +189,7 @@ sealed class GlassBorder : Border
     static readonly Brush dragSurface = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
     public GlassSkin skin;
     public Brush resting;
-    public bool glow, adjustable, adjusting, contentOnly;
+    public bool glow, adjustable, adjusting, contentOnly, chrome;
     public Rect movingFace = Rect.Empty;
     public double movingRadius;
     public double FaceRadius { get { return movingFace.IsEmpty ? CornerRadius.TopLeft : movingRadius; } }
@@ -241,6 +243,11 @@ sealed class GlassBorder : Border
         {
             dc.DrawRoundedRectangle(skin.Bloom[mark % 6], skin.Glint[mark % 6], face, radius, radius);
             dc.DrawRoundedRectangle(skin.Grain, null, face, radius, radius);
+        }
+        if (glow || mark >= 0 || chrome)
+        {
+            double h = chrome || face.Height < 114 ? face.Height : Math.Min(64, face.Height);
+            dc.DrawRectangle(skin.Header, null, new Rect(face.Left + 3, face.Top, Math.Max(0, face.Width - 6), h));
         }
         var inner = face;
         inner.Inflate(-1, -1);
@@ -363,6 +370,9 @@ partial class Qiyu
         double value = cfg.opacity / 100.0;
         surface.Set(value);
         toolsSkin.Set(value);
+        double gain = cfg.readingLight ? CaptionLight.Strength(value, cfg.light) : 0;
+        surface.Caption.Opacity = gain;
+        surface.Header.Opacity = toolsSkin.Header.Opacity = gain * .73;
         // Only the slider track has a local contrast floor. Its background
         // composites with the toolbar instead of darkening the whole bar.
         double floor = cfg.frost > 0 ? .65 : .76;
@@ -433,7 +443,9 @@ partial class Qiyu
     {
         if (shadow != null)
             AddChromeContrast(child);
-        return Shell(child, pad, radius, toolsSkin);
+        var chrome = Shell(child, pad, radius, toolsSkin);
+        chrome.chrome = true;
+        return chrome;
     }
     StackPanel Row()
     {
@@ -667,7 +679,9 @@ partial class Qiyu
         search = null;
         codexButton = null;
         quickSlider = settingSlider = mistSlider = null;
-        mistText = null;
+        mistText = mistTitle = null;
+        mistPill = null;
+        mistChoices = null;
         samplePattern = null;
         quickText = settingText = null;
         sample = null;
@@ -902,20 +916,15 @@ partial class Qiyu
             view.card = card;
             Accept(card, group);
         }
+        WirePageGesture(card);
         card.MouseWheel += (s, e) =>
         {
-            if (sectionDrag != null)
+            if (sectionDrag != null || pan != null || locked)
             {
                 e.Handled = true;
                 return;
             }
-            int capacity = full ? FullColumns() * FullRows() : view.columns * view.rows;
-            int total = Math.Max(1, (data.Count + capacity - 1) / capacity);
-            if (total > 1)
-            {
-                TurnPage(full ? "@" + group : group, total, e.Delta < 0 ? 1 : -1);
-                e.Handled = true;
-            }
+            e.Handled = WheelPage(card, -e.Delta, false, unchecked((uint)e.Timestamp));
         };
         if (full)
             card.Child = SectionContent(group, data, null);
@@ -935,9 +944,19 @@ partial class Qiyu
     }
     void TurnPage(string key, int total, int delta)
     {
+        if (pan != null)
+            FinishPage();
         int page = pages.ContainsKey(key) ? Math.Min(pages[key], total - 1) : 0;
-        pages[key] = (page + delta + total) % total;
+        pages[key] = (page + delta % total + total) % total;
         ChangePage(key, delta);
+    }
+    UniformGrid FileGrid(List<Item> data, int rows, int cols, int index, bool full)
+    {
+        var grid = new FileRows { Rows = rows, Columns = cols, caption = surface.Caption, wide = full };
+        int size = rows * cols;
+        foreach (var item in data.Skip(index * size).Take(size))
+            grid.Children.Add(Tile(item, false, full));
+        return grid;
     }
     DockPanel SectionContent(string group, List<Item> data, SectionView view)
     {
@@ -971,6 +990,10 @@ partial class Qiyu
         string key = full ? "@" + group : group;
         int total = Math.Max(1, (data.Count + size - 1) / size);
         int page = pages.ContainsKey(key) ? Math.Min(pages[key], total - 1) : 0;
+        parts.pageIndex = page;
+        parts.pageCount = total;
+        parts.pageKey = key;
+        parts.pageFactory = index => FileGrid(data, rows, cols, index, full);
         var nav = Row();
         if (total > 1)
         {
@@ -983,7 +1006,22 @@ partial class Qiyu
             after.Padding = prev.Padding;
             nav.Children.Add(prev);
             if (width >= 312 || full)
-                nav.Children.Add(Readable(T((page + 1) + " / " + total, 11.5, muted)));
+            {
+                parts.labelWidth = 29 + (total.ToString().Length - 1) * 15;
+                var caption = new Grid { Width = parts.labelWidth, Height = 28, Background = Brushes.Transparent,
+                    Cursor = Cursors.ScrollWE, ToolTip = "左右拖动页码或文件间的空白处翻页，短拖可预览" };
+                parts.pageGrip = caption;
+                parts.pageLabel = T("", 11.5, muted);
+                parts.pageLabel.TextAlignment = TextAlignment.Center;
+                parts.pageLabel.TextTrimming = TextTrimming.None;
+                caption.Children.Add(Readable(parts.pageLabel));
+                parts.pageMarker = new Border { Height = 2, Width = 9, CornerRadius = new CornerRadius(1),
+                    Background = accent, Opacity = 0, RenderTransform = new TranslateTransform(),
+                    VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
+                caption.Children.Add(parts.pageMarker);
+                SetPageCaption(parts, page, total, false);
+                nav.Children.Add(caption);
+            }
             nav.Children.Add(after);
         }
         if (!full)
@@ -1029,9 +1067,6 @@ partial class Qiyu
             new Border { Height = 1, Margin = new Thickness(4, shortScreen ? 3 : 7, 4, shortScreen ? 2 : 6),
                          Background = rule },
             Dock.Top);
-        var grid = new UniformGrid { Rows = rows, Columns = cols };
-        foreach (var i in data.Skip(page * size).Take(size))
-            grid.Children.Add(Tile(i, false, full));
         if (data.Count == 0)
         {
             var empty = Readable(
@@ -1040,7 +1075,7 @@ partial class Qiyu
             box.Children.Add(empty);
         }
         else
-            box.Children.Add(grid);
+            box.Children.Add(FileGrid(data, rows, cols, page, full));
         parts.rule = (FrameworkElement)box.Children[1];
         parts.files = (FrameworkElement)box.Children[2];
         return box;

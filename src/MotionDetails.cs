@@ -8,73 +8,188 @@ using System.Windows.Media.Animation;
 
 partial class Qiyu
 {
-    // Only the two file grids participate in a flip. Keep the card, other
-    // sections, app bar and blur masks live for fast wheel and arrow input.
+    // Two grids may be on screen. At most one more is needed for a new destination.
+    // Their positions stay fixed on a common strip. Only its transform is animated.
+    sealed class PageSlot
+    {
+        public FrameworkElement grid;
+        public int index;
+        public double x;
+    }
     sealed class PageSlide
     {
+        public string key;
+        public SectionParts parts;
         public DockPanel panel;
-        public Grid layer;
-        public FrameworkElement current, previous;
+        public Grid layer, strip;
+        public FrameworkElement previous, current;
+        public readonly TranslateTransform shift = new TranslateTransform();
+        public readonly List<PageSlot> slots = new List<PageSlot>(3);
+        public double width, start, end;
+        public int revision;
+        public PageSlot Add(FrameworkElement grid, int index, double x)
+        {
+            var slot = new PageSlot { grid = grid, index = index, x = x };
+            grid.RenderTransform = new TranslateTransform(x, 0);
+            strip.Children.Add(grid);
+            slots.Add(slot);
+            return slot;
+        }
+        public void Trim(double x)
+        {
+            for (int n = slots.Count - 1; n >= 0; n--)
+            {
+                PageSlot cell = slots[n];
+                if (Math.Abs(x + cell.x) < width - .001)
+                    continue;
+                strip.Children.Remove(cell.grid);
+                slots.RemoveAt(n);
+            }
+        }
     }
     PageSlide pageSlide;
+    System.Windows.Threading.DispatcherTimer pageDeadline;
+
+    PageSlide StartPage(string key, SectionParts parts, DockPanel panel)
+    {
+        var page = new PageSlide { key = key, parts = parts, panel = panel, current = parts.files,
+                                   width = panel.ActualWidth, layer = new Grid { ClipToBounds = true },
+                                   strip = new Grid() };
+        page.strip.RenderTransform = page.shift;
+        page.layer.Children.Add(page.strip);
+        panel.Children.Remove(parts.files);
+        page.Add(parts.files, parts.pageIndex, 0);
+        panel.Children.Add(page.layer);
+        pageSlide = page;
+        return page;
+    }
     void FinishPage()
     {
+        ReleasePan();
         var page = pageSlide;
         if (page == null)
             return;
         pageSlide = null;
-        page.previous.BeginAnimation(OpacityProperty, null);
-        page.current.BeginAnimation(OpacityProperty, null);
+        if (pageDeadline != null)
+            pageDeadline.Stop();
+        page.shift.BeginAnimation(TranslateTransform.XProperty, null);
+        page.strip.Children.Clear();
         page.current.RenderTransform = Transform.Identity;
-        page.layer.Children.Clear();
+        page.current.IsHitTestVisible = true;
+        page.parts.files = page.current;
         if (page.layer.Parent == page.panel)
         {
             page.panel.Children.Remove(page.layer);
             page.panel.Children.Add(page.current);
         }
     }
+    void SetPageCaption(SectionParts parts, int index, int total, bool animate)
+    {
+        parts.pageIndex = index;
+        if (parts.pageLabel == null)
+            return;
+        parts.pageLabel.Text = (index + 1) + " / " + total;
+        var line = parts.pageMarker;
+        var offset = (TranslateTransform)line.RenderTransform;
+        double x = offset.X;
+        offset.BeginAnimation(TranslateTransform.XProperty, null);
+        offset.X = (index / (double)Math.Max(1, total - 1) - .5) * Math.Max(0, parts.labelWidth - line.Width);
+        line.BeginAnimation(OpacityProperty, null);
+        if (!animate)
+            return;
+        UiMotion.From(offset, TranslateTransform.XProperty, x, offset.X, 178);
+        line.BeginAnimation(OpacityProperty, UiMotion.Curve(.95, 0, 195, 265));
+    }
+    void SlideTo(PageSlide page, int target, int direction, Func<FrameworkElement> create)
+    {
+        // Sample the value currently visible, before replacing its animation clock.
+        double x = page.shift.X;
+        var slot = page.slots.FirstOrDefault(s => s.index == target);
+        // On wraparound a cached grid can be wholly behind the viewport.
+        // Reuse it at the leading edge instead of travelling backwards through
+        // already passed pages. Visible neighbours always keep their position.
+        if (slot == null || (x + slot.x) * direction <= -page.width + .001)
+        {
+            var recycled = slot == null ? null : slot.grid;
+            page.Trim(x);
+            double edgeX = direction > 0 ? page.slots.Max(s => s.x) : page.slots.Min(s => s.x);
+            slot = page.Add(recycled ?? create(), target, edgeX + direction * page.width);
+        }
+        page.previous = page.current;
+        page.current = page.parts.files = slot.grid;
+        foreach (var cell in page.slots)
+            cell.grid.IsHitTestVisible = cell == slot;
+        page.start = x;
+        page.end = -slot.x;
+        int serial = ++page.revision;
+        page.shift.BeginAnimation(TranslateTransform.XProperty, null);
+        page.shift.X = x;
+        double distance = Math.Abs(page.end - x) / page.width;
+        if (distance < .0001)
+        {
+            FinishPage();
+            return;
+        }
+        double ms = Bound((page.width > 750 ? 256 : 210) * Math.Sqrt(distance), 68, 292);
+        var slide = new DoubleAnimation(x, page.end, TimeSpan.FromMilliseconds(ms)) {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        slide.Completed += delegate {
+            if (pageSlide == page && serial == page.revision)
+                FinishPage();
+        };
+        if (pageDeadline == null)
+        {
+            pageDeadline = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(660) };
+            pageDeadline.Tick += delegate { FinishPage(); };
+        }
+        pageDeadline.Stop();
+        pageDeadline.Start();
+        page.shift.BeginAnimation(TranslateTransform.XProperty, slide);
+    }
     void ChangePage(string key, int direction)
     {
-        FinishTransition();
+        if (transition != null || (pageSlide != null && pageSlide.key != key))
+            FinishTransition();
         ClearSelection();
         bool full = detail != "" || allItems || query != "";
         var v = full ? null : views.FirstOrDefault(x => x.spec.name == key);
         var card = full ? body.Children.OfType<GlassBorder>().FirstOrDefault() : v == null ? null : v.card;
-        var before = ReadParts(card);
-        if (card == null || before == null || before.files == null || (!full && v.small))
+        var parts = ReadParts(card);
+        var panel = card == null ? null : card.Child as DockPanel;
+        if (panel == null || parts == null || parts.files == null || (!full && (v == null || v.small)))
         {
             Draw();
             return;
         }
-        var old = card.Child as DockPanel;
-        var panel = full ? SectionContent(detail, Matches(), null) : SectionContent(key, v.data, v);
-        card.Child = panel;
-        if (!MotionReady || old == null)
+        if (pageSlide != null && (pageSlide.panel != panel || !MotionReady))
+            FinishPage();
+        int total = parts.pageCount;
+        int target = pages[key] = Math.Min(total - 1, pages[key]);
+        if (target == parts.pageIndex)
             return;
-        var after = (SectionParts)panel.Tag;
-        var page = new PageSlide { previous = before.files, current = after.files, panel = panel,
-                                   layer = new Grid { ClipToBounds = true } };
-        pageSlide = page;
-        old.Children.Remove(page.previous);
-        page.previous.IsHitTestVisible = false;
-        panel.Children.Remove(page.current);
-        page.layer.Children.Add(page.previous);
-        page.layer.Children.Add(page.current);
-        panel.Children.Add(page.layer);
-        var shift = new TranslateTransform();
-        page.previous.RenderTransform = shift;
-        UiMotion.From(shift, TranslateTransform.XProperty, 0, -direction * 25, 95);
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(88)) { FillBehavior = FillBehavior.HoldEnd };
-        page.previous.BeginAnimation(OpacityProperty, fade);
-        var arrival = new TranslateTransform();
-        page.current.RenderTransform = arrival;
-        var slide = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-        slide.KeyFrames.Add(new DiscreteDoubleKeyFrame(direction * 25, TimeSpan.Zero));
-        slide.KeyFrames.Add(new EasingDoubleKeyFrame(0, TimeSpan.FromMilliseconds(193),
-                                                    new CubicEase { EasingMode = EasingMode.EaseOut }));
-        slide.Completed += delegate { if (pageSlide == page) FinishPage(); };
-        arrival.BeginAnimation(TranslateTransform.XProperty, slide);
-        UiMotion.Fade(page.current, 0, 145, 56);
+        bool animate = MotionReady && panel.ActualWidth > 1;
+        Func<FrameworkElement> create = () => parts.pageFactory(target);
+        if (!animate)
+        {
+            SetPageCaption(parts, target, total, false);
+            panel.Children.Remove(parts.files);
+            panel.Children.Add(parts.files = create());
+            return;
+        }
+        var page = pageSlide;
+        if (page == null)
+            page = StartPage(key, parts, panel);
+        SetPageCaption(parts, target, total, true);
+        try
+        {
+            SlideTo(page, target, Math.Sign(direction), create);
+        }
+        catch (Exception error)
+        {
+            FinishPage();
+            MotionFailure(error);
+        }
     }
     Dictionary<string, double> DockPositions()
     {

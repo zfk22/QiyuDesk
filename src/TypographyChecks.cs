@@ -69,6 +69,78 @@ partial class Qiyu
               children.OfType<TextBlock>().All(t => t.Effect == null) &&
               children.OfType<TextBox>().All(t => t.Effect == null));
     }
+    void CheckCaptionPixels()
+    {
+        bool original = cfg.readingLight;
+        var plate = new FileRows { Rows = 1, Columns = 2, caption = surface.Caption };
+        var content = new StackPanel();
+        content.Children.Add(new Border { Height = 36 });
+        content.Children.Add(new Border { Height = 32 });
+        plate.Children.Add(new ActionTile { Opacity = 0, Child = content,
+                                            VerticalAlignment = VerticalAlignment.Center });
+        plate.Measure(new Size(320, 112));
+        plate.Arrange(new Rect(0, 0, 320, 112));
+        plate.UpdateLayout();
+        Func<int, int, int> alpha = (x, y) =>
+        {
+            var bitmap = new RenderTargetBitmap(320, 112, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(plate);
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return pixel[3];
+        };
+        cfg.readingLight = true;
+        cfg.opacity = 33;
+        Tint();
+        var peak = alpha(80, 72);
+        Check("contrast is local to populated rows and feathered at the edges",
+              peak >= 15 && peak < 52 && alpha(80, 3) == 0 && alpha(224, 72) == 0 &&
+              alpha(4, 72) < peak / 2 && surface.Header.Opacity == toolsSkin.Header.Opacity);
+        cfg.opacity = 0;
+        Tint();
+        bool clear = alpha(80, 72) == 0 && surface.Header.Opacity == 0 && toolsSkin.Header.Opacity == 0;
+        cfg.opacity = 100;
+        Tint();
+        Check("neither transparency endpoint leaves any local tint", clear && alpha(80, 72) == 0);
+        cfg.opacity = 33;
+        cfg.readingLight = false;
+        Tint();
+        Check("turning text backing off preserves the original material and icon contrast",
+              alpha(80, 72) == 0 && surface.Header.Opacity == 0 && Math.Abs(surface.Body.Opacity - .33) < .001);
+        cfg.readingLight = original;
+        cfg.opacity = 27;
+        Tint();
+    }
+    void CheckMistControl()
+    {
+        int mist = cfg.frost, opacity = cfg.opacity;
+        bool legible = cfg.readingLight;
+        Settings();
+        Ready();
+        foreach (int value in new[] { 12, 31, 54, 42 })
+        {
+            SetMist(value);
+            int index = Array.IndexOf(mistLevels, value);
+            Check("mist preset or custom level " + value + " leaves toolbar transparency alone",
+                  cfg.opacity == opacity && cfg.frost == value && quickSlider.Value == 100 - opacity &&
+                  mistSlider.Value == value && mistText.Text == value + "%" &&
+                  mistTitle.Text.Contains("自定") == (index < 0) && mistPill.Opacity == (index < 0 ? 0 : 1) &&
+                  (index < 0 || System.Windows.Automation.AutomationProperties.GetItemStatus(
+                       mistChoices.Children[index]) == "已选中"));
+        }
+        ToggleReadingLight();
+        FlushChanges();
+        var saved = ReadConfig(file);
+        Check("local text contrast has its own saved option",
+              saved.readingLight != legible && saved.opacity == opacity && saved.frost == 42);
+        SetMist(mist);
+        ToggleReadingLight();
+        FlushChanges();
+        Check("legacy option defaults and manual mist level round trip",
+              ReadConfig(file).readingLight == legible && ReadConfig(file).frost == mist);
+        FocusMode(false);
+        Ready();
+    }
     void CheckDayType()
     {
         FinishTransition();
@@ -92,6 +164,7 @@ partial class Qiyu
               FontFamily == LightTypeface && String.Equals(root.Language.IetfLanguageTag, "zh-CN", StringComparison.OrdinalIgnoreCase) &&
               clock.Effect == null && date.Effect == null && shadow == null);
         CheckTypeSurface("light desktop with toolbar, file labels and footer");
+        CheckCaptionPixels();
         foreach (double scale in new[] { 1, 1.25, 1.5, 2 })
         {
             int inkPixels;
@@ -156,6 +229,8 @@ partial class Qiyu
         Ready();
         CheckTypeSurface("light settings preview");
         FocusMode(false);
+        SwitchAppearanceForCheck(false, false);
+        CheckCaptionPixels();
         for (int i = 0; i < 10; ++i)
         {
             SwitchAppearanceForCheck(false, i % 2 == 0);

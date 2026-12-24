@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.8.1.0")]
+[assembly:System.Reflection.AssemblyVersion("1.9.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -43,6 +43,8 @@ public class Config
     public List<Rule> rules = new List<Rule>();
     public bool compact = true, showCodex = true, doubleBlank = true, animate = true;
     public bool autoDesk, light, single, initialized;
+    [System.ComponentModel.DefaultValue(true)]
+    public bool readingLight = true;
     public int opacity = 86, frost = 30;
 }
 partial class Qiyu : Window
@@ -459,7 +461,13 @@ partial class Qiyu : Window
         };
         Activated += OnPanelActivated;
         Deactivated += OnPanelDeactivated;
-        Deactivated += delegate { CancelSectionDrag(); };
+        Deactivated += delegate
+        {
+            CancelSectionDrag();
+            CancelFileDrag();
+            if (pan != null)
+                FinishPage();
+        };
         PreviewKeyDown += Keys;
         PreviewKeyUp += (sender, e) => RefreshDragModifier(e);
         PreviewMouseDown += delegate
@@ -476,6 +484,7 @@ partial class Qiyu : Window
         Closing += delegate
         {
             CancelSectionDrag();
+            CancelFileDrag();
             closing = true;
             FinishTransition();
             RemoveFrost();
@@ -524,6 +533,8 @@ partial class Qiyu : Window
             KeepWindowPosition(msg, b);
         if (msg == 0x031E || msg == 0x007E || msg == 0x0320)
             Dispatcher.BeginInvoke(new Action(FrostChanged));
+        if (msg == 0x020E) // WM_MOUSEHWHEEL, only messages addressed to this window.
+            handled = HorizontalWheel(a, b);
         if (msg == 0xFF && mouseReady)
             ReadDesktopClick(b);
         if (msg == 0x1A && mouseReady)
@@ -559,6 +570,7 @@ partial class Qiyu : Window
     {
         FinishTransition();
         CancelSectionDrag();
+        CancelFileDrag();
         waitingForShell = false;
         requestedFront = false;
         StopLaunchWatch();
@@ -613,6 +625,22 @@ partial class Qiyu : Window
     }
     void Keys(object o, KeyEventArgs e)
     {
+        if (dragItem != null)
+        {
+            if (e.Key == Key.Escape)
+                CancelFileDrag();
+            e.Handled = true;
+            return;
+        }
+        if (pan != null)
+        {
+            FinishPage();
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
         if (sectionDrag != null)
         {
             if (e.Key == Key.Escape)
@@ -623,7 +651,8 @@ partial class Qiyu : Window
             return;
         }
         if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control &&
-            !(Keyboard.FocusedElement is TextBox) && !focus && query == "" && detail == "" && !allItems)
+            !(Keyboard.FocusedElement is TextBox) && !focus &&
+            (CanUndoAssignment || (query == "" && detail == "" && !allItems)))
             UndoLayout();
         else if (e.Key == Key.Escape)
         {
@@ -751,34 +780,6 @@ partial class Qiyu : Window
         Accept(dock, null);
         Put(root, dock, 2);
     }
-    void Accept(Border b, string g)
-    {
-        b.AllowDrop = true;
-        b.DragOver += (s, e) =>
-        {
-            e.Effects = dragItem != null ? DragDropEffects.Link : DragDropEffects.None;
-            if (e.Effects != DragDropEffects.None)
-                b.BorderBrush = accent;
-            e.Handled = true;
-        };
-        b.DragLeave += delegate
-        {
-            b.BorderBrush = edge;
-        };
-        b.Drop += (s, e) =>
-        {
-            b.BorderBrush = edge;
-            var i = GetDrop(e);
-            if (i != null)
-            {
-                if (g == null)
-                    Pin(i, true);
-                else
-                    Move(i, g);
-            }
-            e.Handled = true;
-        };
-    }
     void Pin(Item i, bool add)
     {
         var oldPins = DockPositions();
@@ -798,16 +799,30 @@ partial class Qiyu : Window
         Draw();
         ShiftPins(oldPins);
     }
-    void Move(Item i, string group)
+    void Move(Item i, string group, int page = -1)
     {
-        cfg.rules.RemoveAll(r => PathEqual(r.path, i.path));
-        if (group != null)
-            cfg.rules.Add(new Rule { path = i.path, group = group });
+        var rule = cfg.rules.FirstOrDefault(r => PathEqual(r.path, i.path));
+        string old = rule == null ? null : rule.group;
+        if (old == group)
+            return;
+        var step = new LayoutSnapshot { movedPath = i.path, previousGroup = old };
+        if (group != null && page >= 0)
+        {
+            step.destination = group;
+            step.previousPage = pages.ContainsKey(group) ? pages[group] : -1;
+            pages[group] = page;
+        }
+        PutHistory(step);
+        SetAssignment(i.path, group);
         i.group = group ?? i.auto;
         Save();
         Draw();
         FileArrival(i);
-        Tell("已归入「" + i.group + "」 · 文件位置未改变");
+        if (!pendingSave)
+        {
+            undoNotice = (group == null ? "已恢复自动分类" : "已归入「" + i.group + "」") + UndoSuffix;
+            Tell(undoNotice);
+        }
     }
     bool ShouldLaunch(bool small, int count)
     {
@@ -872,31 +887,6 @@ partial class Qiyu : Window
             b.Height = Height < 680 ? 39 : 50;
             b.PrepareQuick();
             QuickHover(b);
-            b.AllowDrop = true;
-            b.Drop += (s, e) =>
-            {
-                var from = GetDrop(e);
-                if (from == null || PathEqual(from.path, i.path))
-                    return;
-                if (!cfg.pins.Contains(from.path) && cfg.pins.Count >= 10)
-                {
-                    Tell("常用栏已满");
-                    e.Handled = true;
-                    return;
-                }
-                var before = DockPositions();
-                cfg.pins.RemoveAll(pinPath => PathEqual(pinPath, from.path));
-                int idx = cfg.pins.FindIndex(pinPath => PathEqual(pinPath, i.path));
-                if (idx < 0)
-                    return;
-                cfg.pins.Insert(idx, from.path);
-                e.Handled = true;
-                if (dock != null)
-                    dock.BorderBrush = edge;
-                Save();
-                Draw();
-                ShiftPins(before);
-            };
         }
         ToolTipService.SetInitialShowDelay(b, small ? 430 : 320);
         if (small)
@@ -936,21 +926,7 @@ partial class Qiyu : Window
                 down = false;
                 EndTilePress(b, false, false);
                 b.ReleaseMouseCapture();
-                locked = true;
-                try
-                {
-                    dragItem = i;
-                    DragDrop.DoDragDrop(b, i.Display, DragDropEffects.Link);
-                }
-                catch (Exception err)
-                {
-                    Log("Drag", err);
-                }
-                finally
-                {
-                    dragItem = null;
-                    locked = false;
-                }
+                DragFile(b);
             }
         };
         b.LostMouseCapture += delegate

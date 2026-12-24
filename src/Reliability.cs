@@ -497,8 +497,11 @@ partial class Qiyu
                          search.Effect == shadow && (shadow == null) == cfg.light),
                     "Animations enabled " + UiMotion.Enabled,
                     "Motion healthy " + !motionFault,
-                    "Motion idle " + (transition == null && pageSlide == null && liveClocks == 0 &&
+                    "Motion idle " + (transition == null && pan == null && pageSlide == null && liveClocks == 0 &&
+                                      (pageDeadline == null || !pageDeadline.IsEnabled) &&
                                       (motionDeadline == null || !motionDeadline.IsEnabled)),
+                    "Drop idle " + (hovering == null && dropped == null && dragItem == null),
+                    "Text backing " + cfg.readingLight,
                     "Panel topmost " + Desk.IsTopmost(hwnd),
                     "Codex visible " + (codexButton != null && codexButton.IsVisible && Codex != null &&
                                         cache.ContainsKey(IconKey(Codex))),

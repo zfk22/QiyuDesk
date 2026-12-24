@@ -13,6 +13,13 @@ partial class Qiyu
     sealed class SectionParts
     {
         public FrameworkElement icon, title, counter, back, navigation, rule, files;
+        public int pageIndex, pageCount;
+        public FrameworkElement pageGrip;
+        public string pageKey;
+        public Func<int, FrameworkElement> pageFactory;
+        public TextBlock pageLabel;
+        public Border pageMarker;
+        public double labelWidth;
     }
     sealed class Piece
     {
@@ -48,6 +55,7 @@ partial class Qiyu
         public double delay;
         public bool arrangeGrid;
         public double arch;
+        FileRows destination;
         readonly List<FileMotion> files = new List<FileMotion>();
         readonly List<Piece> pieces = new List<Piece>();
         readonly List<Piece> outgoing = new List<Piece>();
@@ -94,32 +102,54 @@ partial class Qiyu
             public ActionTile tile;
             public FrameworkElement text;
             public TranslateTransform shift;
-            public Transform original;
+            public Transform original, artTransform;
+            public Point artOrigin;
+            public ScaleTransform scale;
+            public double firstScale, bend, halfSize;
+            public FrameworkElement source;
+            public bool changeRow;
+            public Point endPoint;
             public RectangleGeometry reveal;
             public Geometry originalClip;
             public Vector delta;
             public double enter, column, row;
             public int columns;
             public bool shared;
+            public double Radius(double size)
+            {
+                return halfSize * Between(firstScale, 1, size);
+            }
+            public Vector Flight(double dw, double dh, double t)
+            {
+                double progress = FadeRange(t, .01, .66);
+                double settle = bend < 0 ? FadeRange(t, .226, .444) : FadeRange(t, .22, .392);
+                return new Vector(Between(delta.X, dw * column, progress),
+                                  Between(delta.Y, dh * row, progress) +
+                                  bend * FadeRange(t, .02, .195) * (1 - settle));
+            }
             public void Move(Rect frame, Rect end, double t)
             {
                 double a = FadeRange(t, enter, Math.Min(1, enter + .345));
-                double dx = (frame.Width - end.Width) * column;
-                double dy = (frame.Height - end.Height) * row;
+                double dw = frame.Width - end.Width, dh = frame.Height - end.Height;
+                // The artwork keeps the source size at take-off. Never scale a label.
+                double size = shared ? FadeRange(t, .015, .76) : a;
+                scale.ScaleX = scale.ScaleY = Between(firstScale, 1, size);
                 if (shared)
                 {
-                    double progress = FadeRange(t, .02, .615);
-                    shift.X = Between(delta.X, dx, progress);
-                    shift.Y = Between(delta.Y, dy, progress);
+                    var travel = Flight(dw, dh, t);
+                    shift.X = travel.X;
+                    shift.Y = travel.Y;
                     text.Opacity = a;
                 }
                 else
                 {
+                    if (source != null)
+                        source.Opacity = 1 - FadeRange(t, 0, .18);
                     tile.Opacity = a;
                     if (a == 0)
                         return;
-                    shift.X = dx;
-                    shift.Y = dy + (1 - a) * 8;
+                    shift.X = dw * column + (1 - a) * (.5 - column) * 28;
+                    shift.Y = dh * row + (1 - a) * ((.5 - row) * 18 + 3);
                 }
                 if (reveal != null)
                 {
@@ -130,6 +160,8 @@ partial class Qiyu
             public void Restore()
             {
                 tile.RenderTransform = original;
+                tile.Artwork.RenderTransform = artTransform;
+                tile.Artwork.RenderTransformOrigin = artOrigin;
                 tile.Clip = originalClip;
                 tile.Opacity = 1;
                 if (shared)
@@ -138,6 +170,7 @@ partial class Qiyu
         }
         void PrepareFiles(SectionParts a, SectionParts b)
         {
+            destination = b.files as FileRows;
             var grid = b.files as UniformGrid;
             if (grid == null)
             {
@@ -158,7 +191,13 @@ partial class Qiyu
                                             shift = new TranslateTransform(), columns = columns,
                                             column = (index % columns + (wide ? 0 : .5)) / columns,
                                             row = (r + .5) / rows, originalClip = target.Clip,
-                                            enter = (wide ? .455 : .48) + .15 * r / Math.Max(1, rows - 1) };
+                                            enter = (wide ? .37 : .43) + .16 * r / Math.Max(1, rows - 1) };
+                file.artTransform = target.Artwork.RenderTransform;
+                file.artOrigin = target.Artwork.RenderTransformOrigin;
+                file.firstScale = .84;
+                file.scale = new ScaleTransform();
+                target.Artwork.RenderTransformOrigin = new Point(.5, .5);
+                target.Artwork.RenderTransform = file.scale;
                 if (wide)
                 {
                     file.reveal = new RectangleGeometry();
@@ -171,14 +210,70 @@ partial class Qiyu
                     Point start = icon.TranslatePoint(new Point(icon.ActualWidth * .5, icon.ActualHeight * .5), small);
                     Point end = art.TranslatePoint(new Point(art.ActualWidth * .5, art.ActualHeight * .5), large);
                     file.delta = start - end;
+                    file.endPoint = end;
+                    file.source = icon;
+                    file.halfSize = art.ActualWidth * .5;
+                    // Wrapped icons travel through the gap between rows before
+                    // crossing a neighbour. The endpoints stay exact in reverse.
+                    int oldRow = Array.IndexOf(oldTiles, match) / Math.Max(1, prev.Columns);
+                    file.changeRow = oldRow != r;
+                    if (prev.Columns != columns && file.changeRow)
+                        file.bend = Math.Sign(r - oldRow) * Math.Min(44, prev.ActualHeight / prev.Rows * .42);
+                    file.firstScale = Bound(icon.ActualWidth / Math.Max(1, art.ActualWidth), .75, 1.4);
                     file.shared = true;
                     file.text = (FrameworkElement)row.Children[1];
-                    file.enter = .51 + .11 * r / Math.Max(1, rows - 1);
+                    file.enter = .46 + .10 * r / Math.Max(1, rows - 1);
                     HideSource(icon);
                 }
                 target.RenderTransform = file.shift;
                 files.Add(file);
                 index++;
+            }
+            CheckPaths();
+        }
+        static double Progress(double t)
+        {
+            return .60 * FadeRange(t, 0, 1) + .40 * Travel(t);
+        }
+        // A user-resized grid can have many more columns than its detail
+        // list. Check prospective paths once, never in the rendering loop.
+        // Give the straight, same-row moves priority over wrapped ones.
+        void CheckPaths()
+        {
+            if (!files.Any(x => x.shared && x.changeRow))
+                return;
+            var accepted = new List<FileMotion>();
+            foreach (var f in files.Where(x => x.shared).OrderBy(x => x.changeRow))
+            {
+                bool crossing = false;
+                if (f.changeRow)
+                    for (int step = 1; step <= 32 && !crossing; step++)
+                    {
+                        double t = step * .02, remain = 1 - Progress(t);
+                        double dw = (from.Width - to.Width) * remain;
+                        double dh = (from.Height - to.Height) * remain;
+                        Point center = f.endPoint + f.Flight(dw, dh, t);
+                        double size = FadeRange(t, .015, .76);
+                        double radius = f.Radius(size);
+                        foreach (var prior in accepted)
+                        {
+                            var delta = center - (prior.endPoint + prior.Flight(dw, dh, t));
+                            double span = radius + prior.Radius(size);
+                            if (Math.Abs(delta.X) < span && Math.Abs(delta.Y) < span)
+                            {
+                                crossing = true;
+                                break;
+                            }
+                        }
+                    }
+                if (!crossing)
+                    accepted.Add(f);
+                else
+                {
+                    f.shared = false;
+                    f.enter = Math.Max(.49, f.enter);
+                    f.firstScale = .84;
+                }
             }
         }
         public CardMorph(GlassBorder a, GlassBorder b, GlassBorder shell, Grid host, int order, double lag)
@@ -221,7 +316,7 @@ partial class Qiyu
         public void Sample(double t)
         {
             t = Bound((t - delay) / (1 - delay), 0, 1);
-            double p = .60 * FadeRange(t, 0, 1) + .40 * Travel(t);
+            double p = Progress(t);
             double horizontal = arrangeGrid ? FadeRange(p, .18, 1) : p;
             double vertical = Between(from.Top, to.Top, p) - arch * (4 * p * (1 - p));
             Rect r = new Rect(Between(from.Left, to.Left, horizontal), vertical,
@@ -235,6 +330,8 @@ partial class Qiyu
             largeOffset.X = r.Left - to.Left;
             largeOffset.Y = r.Top - to.Top;
             small.Opacity = 1 - FadeRange(t, .01, .315);
+            if (destination != null)
+                destination.tint.Opacity = FadeRange(t, .46, .94);
             foreach (var file in files)
                 file.Move(r, to, t);
             foreach (var part in pieces)
@@ -262,6 +359,8 @@ partial class Qiyu
             Panel.SetZIndex(small, oldZ);
             Panel.SetZIndex(large, newZ);
             small.Opacity = 1;
+            if (destination != null)
+                destination.tint.Opacity = 1;
             foreach (var file in files)
                 file.Restore();
             foreach (var part in pieces)
@@ -384,7 +483,7 @@ partial class Qiyu
                         host.Children.Remove(full);
                 }
             };
-            StartTransition(run, opening, opening ? 365 : 305);
+            StartTransition(run, opening, 318, 248);
             return true;
         }
         catch (Exception ex)
@@ -463,7 +562,7 @@ partial class Qiyu
                         Save();
                 }
             };
-            StartTransition(run, expanding, expanding ? 345 : 300);
+            StartTransition(run, expanding, 345, 300);
             return true;
         }
         catch (Exception ex)

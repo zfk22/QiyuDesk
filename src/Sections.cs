@@ -57,6 +57,8 @@ partial class Qiyu
         public List<SectionLayout> sections;
         public int board;
         public bool compact;
+        public string movedPath, previousGroup, destination;
+        public int previousPage;
     }
     readonly List<LayoutSnapshot> history = new List<LayoutSnapshot>();
 
@@ -124,12 +126,47 @@ partial class Qiyu
     {
         return cfg.sections.Where(s => !s.removed).Select(s => s.slot / 6).Distinct().OrderBy(x => x).ToList();
     }
-    void RememberLayout()
+    void PutHistory(LayoutSnapshot step)
     {
         if (history.Count >= 20)
             history.RemoveAt(0);
-        history.Add(new LayoutSnapshot { sections = cfg.sections.Select(s => s.Copy()).ToList(),
-                                         board = board, compact = cfg.compact });
+        history.Add(step);
+    }
+    void RememberLayout()
+    {
+        PutHistory(new LayoutSnapshot { sections = cfg.sections.Select(s => s.Copy()).ToList(),
+                                        board = board, compact = cfg.compact });
+    }
+    bool CanUndoAssignment
+    {
+        get { return history.Count != 0 && history[history.Count - 1].movedPath != null; }
+    }
+    void SetAssignment(string path, string group)
+    {
+        cfg.rules.RemoveAll(r => PathEqual(r.path, path));
+        if (group != null)
+            cfg.rules.Add(new Rule { path = path, group = group });
+    }
+    void UndoAssignment(LayoutSnapshot step)
+    {
+        SetAssignment(step.movedPath, step.previousGroup);
+        if (step.destination != null)
+        {
+            if (step.previousPage < 0)
+                pages.Remove(step.destination);
+            else
+                pages[step.destination] = step.previousPage;
+        }
+        var item = items.FirstOrDefault(x => PathEqual(x.path, step.movedPath));
+        if (item != null)
+            item.group = AssignedGroup(item);
+        undoNotice = null;
+        Save();
+        Draw();
+        if (item != null)
+            FileArrival(item);
+        if (!pendingSave)
+            Tell(step.previousGroup == null ? "已撤销归类，恢复自动分类" : "已撤销归类，恢复原分区");
     }
     void ApplyLayoutChange(string message, bool leaveManager = false)
     {
@@ -152,6 +189,11 @@ partial class Qiyu
             return;
         var last = history[history.Count - 1];
         history.RemoveAt(history.Count - 1);
+        if (last.movedPath != null)
+        {
+            UndoAssignment(last);
+            return;
+        }
         cfg.sections = last.sections;
         board = last.board;
         cfg.compact = last.compact;

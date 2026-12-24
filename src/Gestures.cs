@@ -215,7 +215,7 @@ partial class Qiyu
     {
         if (setup || locked || p.X < 0 || p.Y < 0 || p.X >= ActualWidth || p.Y >= ActualHeight)
             return false;
-        if (transition != null || sectionDrag != null || OverSectionHandle(p))
+        if (transition != null || pageSlide != null || sectionDrag != null || OverSectionHandle(p))
             return false;
         var hit = InputHitTest(p) as DependencyObject;
         if (hit == null || hit == this || hit == root)
@@ -223,7 +223,7 @@ partial class Qiyu
         while (hit != null && hit != this)
         {
             var el = hit as FrameworkElement;
-            if (el != null && (el.Focusable || el.Cursor == Cursors.Hand || el is TextBox || el is Slider ||
+            if (el != null && (el.Focusable || el.Cursor == Cursors.Hand || el.Cursor == Cursors.ScrollWE || el is TextBox || el is Slider ||
                                el is ButtonBase || el is Thumb || el is Image || el is TextBlock || el == dock))
                 return false;
             var frame = hit as GlassBorder;

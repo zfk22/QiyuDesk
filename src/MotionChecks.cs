@@ -64,6 +64,7 @@ partial class Qiyu
         Ready();
         if (!UiMotion.Enabled)
         {
+            CheckPagePan(CardFor(key), false);
             ExpandSection(key);
             Check("reduced motion opens one usable section without starting an animation",
                   transition == null && liveClocks == 0 && body.Children.Count == 1 &&
@@ -157,7 +158,8 @@ partial class Qiyu
     void AssertStableBoard(string step)
     {
         root.UpdateLayout();
-        Check(step, transition == null && pageSlide == null && liveClocks == 0 && !motionFault &&
+        Check(step, transition == null && pageSlide == null && pan == null &&
+              (pageDeadline == null || !pageDeadline.IsEnabled) && liveClocks == 0 && !motionFault &&
               (motionDeadline == null || !motionDeadline.IsEnabled) && root.Opacity == 1 &&
               IsVisible && root.IsHitTestVisible && detail == "" && query == "" && !setup && !focus &&
               views.Count == 6 && body.Children.Count == 6 && views.All(v => v.card.Parent == body &&
@@ -173,6 +175,219 @@ partial class Qiyu
             throw new InvalidOperationException("page overlay leaked");
         root.UpdateLayout();
     }
+    void CheckDetailPaths(string key, Size size, int customColumns)
+    {
+        Width = size.Width;
+        Height = size.Height;
+        FocusMode(false);
+        Ready();
+        var v = CardFor(key);
+        if (customColumns != 0)
+        {
+            PlaceSection(v, new Rect(10, 10, 100 * customColumns + 38, 394));
+            ClipLowerSections();
+            root.UpdateLayout();
+        }
+        ExpandSection(key);
+        root.UpdateLayout();
+        var panel = (FileRows)body.Children.OfType<GlassBorder>()
+            .Where(f => ReadParts(f) != null && !views.Any(x => x.card == f))
+            .Select(f => ReadParts(f).files).Single();
+        var dest = panel.Children.OfType<ActionTile>().ToArray();
+        var rects = new Rect[dest.Length];
+        double largest = 0;
+        bool contained = true;
+        int frames = customColumns == 0 ? 100 : 80;
+        for (int k = 0; k <= frames; k++)
+        {
+            SeekMotion((double)k / frames);
+            var bounds = ActiveFace().movingFace;
+            bounds.Inflate(1, 1);
+            for (int i = 0; i < dest.Length; i++)
+            {
+                var art = dest[i].Artwork;
+                var box = art.TransformToAncestor(body).TransformBounds(new Rect(art.RenderSize));
+                rects[i] = box;
+                if (dest[i].Opacity < .35)
+                    continue;
+                contained &= bounds.Contains(box);
+                for (int j = 0; j < i; j++)
+                {
+                    if (dest[j].Opacity < .35)
+                        continue;
+                    var cut = Rect.Intersect(box, rects[j]);
+                    if (!cut.IsEmpty)
+                        largest = Math.Max(largest, cut.Width * cut.Height / Math.Max(1, box.Width * box.Height));
+                }
+            }
+        }
+        Check("icon paths stay within the card without visible overlap at " + size.Width + "x" + size.Height +
+              " (" + v.columns + " to " + panel.Columns + " columns, " + (frames + 1) + " samples)",
+              contained && largest < .02);
+        FinishTransition();
+        ReturnFromSection();
+        FinishTransition();
+    }
+    void CheckFlowSizes(string key)
+    {
+        if (!MotionReady)
+            return;
+        double w = Width, h = Height;
+        foreach (var size in new[] { new Size(804, 570), new Size(1024, 660), new Size(1280, 700),
+                                     new Size(1366, 728), new Size(1440, 810), new Size(1516, 804),
+                                     new Size(1680, 900), new Size(1920, 1080) })
+            CheckDetailPaths(key, size, 0);
+        for (int columns = 1; columns <= 10; columns++)
+            CheckDetailPaths(key, new Size(1516, 804), columns);
+        Width = w;
+        Height = h;
+        FocusMode(false);
+        Ready();
+    }
+    void CheckContinuousPaging(SectionView v)
+    {
+        var key = v.spec.name;
+        var p = ReadParts(v.card);
+        int total = p.pageCount;
+        int saved = writeCount;
+        Check("three-page fixture for cyclic page input", total == 3 && p.pageIndex == 0);
+        WheelPage(v.card, 90, true, 10);
+        WheelPage(v.card, 35, false, 21);
+        WheelPage(v.card, 90, true, 28);
+        WheelPage(v.card, 30, true, 280);
+        Check("partial wheel input expires and does not leak across axes",
+              p.pageIndex == 0 && pageSlide == null);
+        WheelPage(v.card, 90, true, 305);
+        Check("partial horizontal wheel deltas add to one page", p.pageIndex == 1);
+        if (MotionReady)
+        {
+            var s = pageSlide;
+            var original = s.previous;
+            FreezePage(s, -s.width * .53);
+            TurnPage(key, total, 1);
+            FreezePage(s, -s.width * 1.83);
+            TurnPage(key, total, 1);
+            Check("cyclic forward scroll does not travel backwards through old pages",
+                  pageSlide == s && s.current == original && s.end < s.start && s.slots.Count <= 3 &&
+                  Math.Abs(s.start + s.width * 1.83) < .01);
+            int count = Environment.GetCommandLineArgs().Contains("--page-long") ? 2048 : 82;
+            int expected = 0;
+            for (int k = 0; k < count; k++)
+            {
+                if (pageSlide != null)
+                    FreezePage(pageSlide, Between(pageSlide.start, pageSlide.end, .15 + (k % 7) * .12));
+                double last = pageSlide == null ? 0 : pageSlide.shift.X;
+                int step = ((k / 9) % 2 == 0 ? 1 : -1) * (k % 11 == 0 ? -1 : 1);
+                expected = (expected + step + total) % total;
+                TurnPage(key, total, step);
+                s = pageSlide;
+                if (p.pageIndex != expected || pages[key] != expected)
+                    throw new InvalidOperationException("wrong logical page " + k);
+                if (s == null)
+                    continue;
+                double visible = s.slots.Sum(cell => Math.Max(0, s.width - Math.Abs(cell.x + s.start)));
+                if (s.slots.Count > 3 || Math.Abs(visible - s.width) > .01 || Math.Abs(s.start - last) > .001 ||
+                    s.slots.Count(c => c.grid.IsHitTestVisible) != 1 ||
+                    !s.slots.Any(c => c.grid == s.current && c.index == expected) ||
+                    s.slots.Select(c => c.x).Distinct().Count() != s.slots.Count)
+                    throw new InvalidOperationException("page strip continuity " + k);
+            }
+            WaitPage();
+            Check(count + " interrupted turns keep the viewport covered with one interactive destination",
+                  p.pageIndex == expected && !pageDeadline.IsEnabled && p.files.Parent == v.card.Child);
+        }
+        // Real screen-space packing, including the negative off-screen test window.
+        Point location = v.card.PointToScreen(new Point(45, 28));
+        long packed = unchecked((ushort)(int)location.X) | ((long)unchecked((ushort)(int)location.Y) << 16);
+        int from = p.pageIndex;
+        bool handled = false;
+        Hook(hwnd, 0x020E, new IntPtr(-120 << 16), new IntPtr(packed), ref handled);
+        Check("signed screen coordinates and reversed horizontal wheel are routed to the hovered card",
+              handled && p.pageIndex == (from - 1 + total) % total);
+        FinishPage();
+        if (p.pageIndex != 0)
+            TurnPage(key, total, -p.pageIndex);
+        FinishPage();
+        pages.Remove(key);
+        root.UpdateLayout();
+        Check("after rapid turns the original page is usable with no disk writes",
+              writeCount == saved && p.pageIndex == 0 && p.files.IsHitTestVisible &&
+              ((FileRows)p.files).Children.OfType<ActionTile>().First().Entry == v.data[0]);
+    }
+    static void FreezePage(PageSlide page, double x)
+    {
+        page.shift.BeginAnimation(TranslateTransform.XProperty, null);
+        page.shift.X = x;
+    }
+    void CheckReversiblePage(SectionView view)
+    {
+        var page = pageSlide;
+        var parts = page.parts;
+        var outgoing = page.previous;
+        var incoming = page.current;
+        var first = (FrameworkElement)page.panel.Children[0];
+        double x = Between(page.start, page.end, .43);
+        FreezePage(page, x);
+        TurnPage(page.key, parts.pageCount, -1);
+        Check("turning back at 43% starts on the visible frame and reuses the outgoing grid",
+              pageSlide == page && Math.Abs(page.start - x) < .001 && page.current == outgoing &&
+              !incoming.IsHitTestVisible && parts.pageIndex == 0 && page.end == 0 &&
+              (parts.pageLabel == null || parts.pageLabel.Text.StartsWith("1 / ")));
+        FreezePage(page, x / 2);
+        TurnPage(page.key, parts.pageCount, 1);
+        Check("second reversal preserves both grids, header and caption",
+              pageSlide == page && page.current == incoming && page.slots.Count == 2 &&
+              Math.Abs(page.start - x / 2) < .001 && first == page.panel.Children[0] &&
+              first.Parent == view.card.Child && !outgoing.IsHitTestVisible && parts.pageIndex == 1);
+    }
+    void CheckPagePan(SectionView v, bool animated)
+    {
+        var p = ReadParts(v.card);
+        if (p == null || p.pageCount < 2)
+            return;
+        root.UpdateLayout();
+        int before = p.pageIndex, saves = writeCount;
+        var original = p.files;
+        double width = p.files.ActualWidth;
+        int forward = (before + 1) % p.pageCount;
+        var tile = ((UniformGrid)p.files).Children.OfType<ActionTile>().First();
+        Point at = tile.TranslatePoint(new Point(tile.ActualWidth / 2, tile.ActualHeight / 2), v.card);
+        Check("file tiles keep their own drag gesture and the page number accepts horizontal drag",
+              !CanPan(v.card, at) && (p.pageGrip == null ||
+              CanPan(v.card, p.pageGrip.TranslatePoint(new Point(7, 7), v.card))));
+        pan = new PagePan { owner = v.card, parts = p };
+        TrackPan(new Point(-width * .23, 0));
+        if (animated)
+        {
+            Check("a short drag tracks the pointer and does not yet commit a page",
+                  pageSlide != null && !pageSlide.layer.IsHitTestVisible && p.pageIndex == before &&
+                  p.files == original && Math.Abs(pageSlide.shift.X + width * .23) < .01);
+            TrackPan(new Point(width * .16, 3));
+            Check("preview crosses the origin without an empty strip",
+                  pageSlide.slots.Count <= 3 && pageSlide.slots.Any(s => s.x == -pageSlide.width));
+        }
+        EndPan();
+        WaitPage();
+        Check("a short drag springs back to the original content and releases the timer",
+              p.files == original && p.pageIndex == before && pan == null && p.files.IsHitTestVisible &&
+              (pageDeadline == null || !pageDeadline.IsEnabled));
+        pan = new PagePan { owner = v.card, parts = p };
+        TrackPan(new Point(width * .6, 0));
+        FinishPage();
+        Check("cancelling a preview does not commit a page", p.files == original && pan == null &&
+              pageSlide == null && p.pageIndex == before && p.files.Parent == v.card.Child);
+        pan = new PagePan { owner = v.card, parts = p };
+        TrackPan(new Point(-width * .54, 3));
+        EndPan();
+        if (!animated)
+            Check("reduced motion commits a long drag synchronously", pageSlide == null);
+        WaitPage();
+        Check("a deliberate drag commits exactly one page without writing settings",
+              p.pageIndex == forward && pages[p.pageKey] == forward && p.files != original &&
+              p.files.IsHitTestVisible && writeCount == saves);
+        TurnPage(p.pageKey, p.pageCount, -1);
+        WaitPage();
+    }
     void MotionInteractions()
     {
         var key = basics[1];
@@ -186,6 +401,19 @@ partial class Qiyu
         var run = transition;
         Check("menu expansion begins on the clicked card",
               run != null && NearRect(ActiveFace().movingFace, before) && detail == key);
+        root.UpdateLayout();
+        var smallList = (UniformGrid)ReadParts(previous.card).files;
+        var largeList = (UniformGrid)body.Children.OfType<GlassBorder>()
+            .Where(b => !views.Any(v => v.card == b) && ReadParts(b) != null)
+            .Select(b => ReadParts(b).files).Single();
+        var home = smallList.Children.OfType<ActionTile>().First();
+        var shared = largeList.Children.OfType<ActionTile>().First(t => t.Entry == home.Entry);
+        Func<ActionTile, Point> center = b => b.Artwork.TranslatePoint(
+            new Point(b.Artwork.ActualWidth * .5, b.Artwork.ActualHeight * .5), body);
+        Check("detail starts with the icon at its original center and size",
+              (center(home) - center(shared)).Length < 1.5 &&
+              Math.Abs(shared.Artwork.RenderTransform.Value.M11 * shared.Artwork.ActualWidth -
+                       home.Artwork.ActualWidth) < .1);
         var oldArea = before.Width * before.Height;
         for (int i = 1; i <= 20; i++)
         {
@@ -199,10 +427,13 @@ partial class Qiyu
         var end = ActiveFace().movingFace;
         Check("20 intermediate bounds stay monotonic with stationary search, slider and dock",
               end.Width > before.Width && end.Height > before.Height);
+        Check("artwork reaches native scale without scaling its text", shared.Artwork.RenderTransform.Value.IsIdentity &&
+              shared.Child.RenderTransform.Value.IsIdentity);
         SeekMotion(.53);
         var middle = ActiveFace().movingFace;
         ReturnFromSection();
         Check("mid-flight return reverses the same frame", transition == run && !run.forward &&
+              run.duration < run.forwardMs &&
               detail == "" && middle == ActiveFace().movingFace);
         WaitMotion();
         Check("cancelling detail preserves original controls and pointer hit targets",
@@ -239,13 +470,15 @@ partial class Qiyu
             Check("page slide keeps other sections and dock in place",
                   pageSlide != null && pageSlide.previous.IsHitTestVisible == false &&
                   pageSlide.current.IsHitTestVisible && untouched == CardFor(basics[0]).card && oldDock == dock);
+            CheckReversiblePage(card);
             for (int i = 0; i < 32; i++)
                 TurnPage(key, total, i % 2 == 0 ? -1 : 1);
             WaitPage();
             var cells = (UniformGrid)ReadParts(card.card).files;
-            Check("33 rapid page flips leave a single live grid at the correct page",
+            Check("35 rapid page flips leave a single live grid at the correct page",
                   cells.Parent == card.card.Child && cells.Opacity == 1 && pages[key] == 1 &&
                   cells.Children.OfType<ActionTile>().First().Entry == card.data[size]);
+            CheckPagePan(card, true);
             TurnPage(key, total, -1);
             ExpandSection(key);
             Check("expanding during page swipe removes the old overlay", pageSlide == null && transition != null);

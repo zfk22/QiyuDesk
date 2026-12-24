@@ -22,7 +22,7 @@ using System.Windows.Automation;
 partial class Qiyu
 {
     Slider quickSlider, settingSlider, mistSlider;
-    TextBlock quickText, settingText, mistText;
+    TextBlock quickText, settingText, mistText, mistTitle;
     GlassBorder sample;
     bool changing;
     Slider SliderControl(double width, bool isMist = false)
@@ -98,12 +98,70 @@ partial class Qiyu
     {
         s.Value = Math.Round(Math.Max(0, Math.Min(1, (x - 11) / Math.Max(1, s.ActualWidth - 22))) * 100);
     }
+    static readonly int[] mistLevels = { 12, 31, 54 };
+    Border mistPill;
+    StackPanel mistChoices;
+    Border ChooseMist()
+    {
+        var host = new Grid();
+        mistPill = new Border { Width = 68, CornerRadius = new CornerRadius(9), IsHitTestVisible = false,
+                                Background = B(cfg.light ? "#24098D78" : "#388CE6D3"),
+                                RenderTransform = new TranslateTransform(), HorizontalAlignment = HorizontalAlignment.Left };
+        host.Children.Add(mistPill);
+        mistChoices = Row();
+        var labels = new[] { "清透", "均衡", "柔雾" };
+        for (int k = 0; k < labels.Length; k++)
+        {
+            int level = mistLevels[k];
+            var choice = Btn(labels[k], () => SetMist(level),
+                             labels[k] + "  ·  雾化 " + level + "%，保留当前透明度", false, 68);
+            mistChoices.Children.Add(choice);
+        }
+        host.Children.Add(mistChoices);
+        UpdateMistChoice(false);
+        return new Border { Background = well, Padding = new Thickness(3),
+                            CornerRadius = new CornerRadius(12), Child = host };
+    }
+    void UpdateMistChoice(bool animate)
+    {
+        if (mistPill == null)
+            return;
+        int index = Array.IndexOf(mistLevels, cfg.frost);
+        mistTitle.Text = index < 0 ? "背景雾化  ·  自定" : "背景雾化";
+        var move = (TranslateTransform)mistPill.RenderTransform;
+        double prior = move.X;
+        bool shown = mistPill.Opacity > 0;
+        move.BeginAnimation(TranslateTransform.XProperty, null);
+        mistPill.Opacity = index < 0 ? 0 : 1;
+        if (index >= 0)
+        {
+            move.X = mistPill.Width * index;
+            if (shown && animate && MotionReady)
+                UiMotion.From(move, TranslateTransform.XProperty, prior, move.X, 173);
+        }
+        for (int i = 0; i < mistLevels.Length; i++)
+        {
+            var button = (Border)mistChoices.Children[i];
+            var label = (TextBlock)button.Child;
+            label.Foreground = i == index ? accent : muted;
+            label.FontWeight = i == index ? FontWeights.SemiBold : FontWeights.Normal;
+            AutomationProperties.SetItemStatus(button, i == index ? "已选中" : "");
+        }
+    }
+    void ToggleReadingLight()
+    {
+        cfg.readingLight = !cfg.readingLight;
+        Tint();
+        Save();
+        Draw();
+    }
     void SetMist(int value)
     {
         value = Math.Max(0, Math.Min(100, value));
         if (cfg.frost == value)
             return;
         cfg.frost = value;
+        UpdateMistChoice(true);
         if (mistText != null)
             mistText.Text = value + "%";
         if (mistSlider != null && mistSlider.Value != value)
@@ -214,7 +272,7 @@ partial class Qiyu
         Add(head, Btn("\uE711", delegate { FocusMode(false); }, "关闭设置", true), Dock.Right);
         Add(head, Btn("管理分类栏", ManageSections, "新建、删除或恢复分类栏，重置位置与大小"), Dock.Right);
         Add(head, T("偏好设置", 21, ink, true), Dock.Left);
-        head.Children.Add(new TextBlock { Text = "栖屿   1.8.1", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
+        head.Children.Add(new TextBlock { Text = "栖屿   1.9.0", Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
         var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -246,10 +304,12 @@ partial class Qiyu
         Add(scale, T("透明", 11.5, muted), Dock.Right);
         scale.Children.Add(T("实色", 11.5, muted));
         stack.Children.Add(scale);
+        mistTitle = T("背景雾化", 15, ink, true);
+        lineItem("玻璃质感", ChooseMist());
         var mistBar = new DockPanel { Margin = new Thickness(4, 0, 5, 0) };
         mistText = T(cfg.frost + "%", 15, accent, true);
         Add(mistBar, mistText, Dock.Right);
-        mistBar.Children.Add(T("背景雾化", 15, ink, true));
+        mistBar.Children.Add(mistTitle);
         stack.Children.Add(mistBar);
         mistSlider = SliderControl(double.NaN, true);
         mistSlider.Margin = new Thickness(1, 4, 1, 0);
@@ -292,6 +352,7 @@ partial class Qiyu
         sample.Padding = new Thickness(12, 0, 12, 0);
         Put(backing, sample, 0);
         stack.Children.Add(backing);
+        lineItem("文字衬底", Choose("关闭", "开启", cfg.readingLight, ToggleReadingLight));
         lineItem("外观", Choose("深色", "浅色", cfg.light, delegate {
                      cfg.light = !cfg.light;
                      Save();
@@ -337,7 +398,7 @@ partial class Qiyu
         lineItem("双击空白处隐藏或唤出", Choose("关闭", "开启", cfg.doubleBlank, ToggleSetting));
         lineItem("开机启动", Choose("关闭", "开启", Startup(), ToggleStartup));
         divider();
-        var guide = T("拖动分类栏标题可移动，拖动边框或四角可调整大小。", 12, muted);
+        var guide = T("拖标题移动，拖边框缩放。在页码或文件间空白处横拖可预览相邻页。", 12, muted);
         guide.Margin = new Thickness(4, 4, 4, 8);
         stack.Children.Add(guide);
         AddSectionEntry(stack);

@@ -104,6 +104,7 @@ partial class Qiyu
     void ClearSectionViews()
     {
         CancelSectionDrag();
+        CancelFileDrag();
         views.Clear();
     }
     void DisplaySections()

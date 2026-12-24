@@ -37,14 +37,14 @@ sealed class ActionTile : Border
         if (lift == null || !UiMotion.Enabled)
             return;
         var a = new DoubleAnimationUsingKeyFrames();
-        a.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.Zero));
+        a.KeyFrames.Add(new LinearDoubleKeyFrame(lift.Y, TimeSpan.Zero));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(ActualHeight < 43 ? -3 : -5, TimeSpan.FromMilliseconds(105),
                                                  new QuadraticEase { EasingMode = EasingMode.EaseOut }));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(IsMouseOver ? -1.5 : 0, TimeSpan.FromMilliseconds(270),
                                                  new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
         lift.BeginAnimation(TranslateTransform.YProperty, a);
     }
-    public Brush activeColor;
+    public Brush activeColor, receiving;
     public static readonly DependencyProperty FlashProperty = DependencyProperty.Register(
         "Flash", typeof(double), typeof(ActionTile),
         new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -84,6 +84,12 @@ sealed class ActionTile : Border
             return;
         var frame = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
         var glow = Flash;
+        if (receiving != null)
+        {
+            // Grow only the painted outline. The icon must not change its cell or padding.
+            frame.Inflate(0, 3);
+            dc.DrawRoundedRectangle(receiving, null, frame, 11, 11);
+        }
         if (quick)
             frame.Inflate(-1, -.5);
         if (selected || pressed || glow > 0)
@@ -157,8 +163,10 @@ partial class Qiyu
             return;
         var scale = GetScale(el);
         var anim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-        anim.KeyFrames.Add(new LinearDoubleKeyFrame(large ? .87 : .93, TimeSpan.Zero));
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame(large ? 1.12 : 1.045, TimeSpan.FromMilliseconds(100),
+        anim.KeyFrames.Add(new LinearDoubleKeyFrame(scale.ScaleX, TimeSpan.Zero));
+        if (scale.ScaleX > .97)
+            anim.KeyFrames.Add(new LinearDoubleKeyFrame(large ? .89 : .95, TimeSpan.FromMilliseconds(30)));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(large ? 1.095 : 1.038, TimeSpan.FromMilliseconds(100),
                                                     new QuadraticEase { EasingMode = EasingMode.EaseOut }));
         anim.KeyFrames.Add(new EasingDoubleKeyFrame(1, TimeSpan.FromMilliseconds(220),
                                                     new QuadraticEase { EasingMode = EasingMode.EaseInOut }));

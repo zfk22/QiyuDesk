@@ -23,7 +23,7 @@ static class UiMotion
         if (Enabled)
             target.BeginAnimation(property, Curve(from, to, ms, delay));
     }
-    static DoubleAnimationUsingKeyFrames Curve(double from, double to, int duration, int delay)
+    internal static DoubleAnimationUsingKeyFrames Curve(double from, double to, int duration, int delay)
     {
         var a = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
         a.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, TimeSpan.Zero));
@@ -103,7 +103,7 @@ partial class Qiyu
     {
         public MotionKind kind;
         public bool forward;
-        public double position, duration, start;
+        public double position, duration, start, forwardMs, backwardMs;
         public readonly Stopwatch time = new Stopwatch();
         public Action<double> sample;
         public Action<bool> settle;
@@ -134,12 +134,14 @@ partial class Qiyu
         double k = 1 - t;
         return 1 - k * k * k * k * (1 + 4 * t);
     }
-    void StartTransition(TimelineRun run, bool forward, int ms)
+    void StartTransition(TimelineRun run, bool forward, int ms, int reverseMs = 0)
     {
         FinishTransition();
         transition = run;
         run.position = forward ? 0 : 1;
-        run.duration = ms;
+        run.forwardMs = ms;
+        run.backwardMs = reverseMs > 0 ? reverseMs : ms;
+        run.duration = forward ? run.forwardMs : run.backwardMs;
         run.forward = forward;
         try
         {
@@ -178,6 +180,7 @@ partial class Qiyu
         if (run == null)
             return;
         run.forward = !run.forward;
+        run.duration = run.forward ? run.forwardMs : run.backwardMs;
         run.changing(run.forward);
         StartDeadline(run);
     }
@@ -300,19 +303,35 @@ partial class Qiyu
     }
     void FadeDesktop(bool show, Action conceal)
     {
+        // The masks follow root opacity. Move only the content within the
+        // glass, keeping window bounds, toolbar, dock and slider stationary.
+        var rows = views.Select(v => new Piece((FrameworkElement)v.card.Child, true) {
+            enter = (v.spec.slot % 6 / 3) * .10
+        }).ToArray();
         var run = new TimelineRun {
             kind = MotionKind.Visibility,
             changing = visible => { root.IsHitTestVisible = visible; },
-            sample = progress => { root.Opacity = FadeRange(progress, 0, 1); },
+            sample = progress =>
+            {
+                root.Opacity = FadeRange(progress, 0, 1);
+                foreach (var row in rows)
+                {
+                    double t = FadeRange(progress, row.enter, 1);
+                    row.offset.Y = (t - 1) * 8;
+                    row.element.Opacity = row.opacity * (.58 + .42 * t);
+                }
+            },
             settle = visible =>
             {
+                foreach (var row in rows)
+                    row.Restore();
                 root.Opacity = 1;
                 root.IsHitTestVisible = true;
                 if (!visible && !closing)
                     conceal();
             }
         };
-        StartTransition(run, show, show ? 190 : 150);
+        StartTransition(run, show, 190, 150);
     }
     void BoardEntrance(int direction = 0)
     {
@@ -393,7 +412,10 @@ partial class Qiyu
         var grid = parts == null ? null : parts.files as UniformGrid;
         var tile = grid == null ? null : grid.Children.OfType<ActionTile>().FirstOrDefault(x => x.Entry == item);
         if (tile != null)
-            UiMotion.Enter(tile, 0, -10, 200);
+        {
+            UiMotion.Enter(tile, 0, -7, 175, 0, .56);
+            tile.Launched();
+        }
         else if (parts != null && parts.counter != null)
             UiMotion.Pop(parts.counter, 185, .78);
     }

@@ -2,7 +2,7 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**当前源码 v1.8.1**　[GitHub 下载 v1.7.1 · Windows x64](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)　[v1.7.1 动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**当前源码 v1.9.0**　[GitHub 下载 v1.7.1 · Windows x64](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)　[v1.7.1 动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
 ![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
 
@@ -21,7 +21,7 @@
 
 ![在右下角调整宽高时，同时对齐右侧和下方的分类栏](docs/images/resize-guides.png)
 
-下面的便携包链接指向 v1.7.1。要从源码体验 v1.8.1 的独立启动和对齐辅助线，请参阅[从源码编译](#从源码编译)。
+下面的便携包链接指向 v1.7.1。要体验 v1.9.0 的新版交互、独立启动和对齐辅助线，请参阅[从源码编译](#从源码编译)。
 
 ## 第一次使用
 
@@ -42,7 +42,10 @@
 | 切换紧凑和分区布局 | `F6` |
 | 进入或退出留白模式 | `F8` |
 | 搜索 / 刷新图标 | `Ctrl + F` / `F5` |
-| 调整透明度 | 拖动右上角滑杆，在设置中另调背景雾化 |
+| 翻页或预览 | 拖动页码或图标间的空隙。短拖松手回弹，长拖换页，按 `Esc` 取消。也可用滚轮或箭头 |
+| 归类或撤销 | 把图标拖到目标分区，看到「松手归入」再松手。点提示条或按 `Ctrl + Z` 撤销 |
+| 固定常用项 | 拖入底部常用栏，竖线显示插入位置。最多固定 10 个 |
+| 调整透明度和材质 | 拖动右上角滑杆调透明度。设置中可选清透、均衡、柔雾，也能单独调节雾化、关闭文字衬底 |
 | 选择打开方式或以管理员身份运行 | 右键项目，按文件类型显示可用选项 |
 | 移动或缩放分类栏 | 拖动标题移动，拖动边框或角点调整大小。按住 `Shift` 临时关闭吸附，按 `Esc` 取消 |
 | 恢复已删除的分类栏 | `Ctrl + Z` 撤销布局更改，或在分类管理中恢复。删除分类栏不会删除文件 |
@@ -83,11 +86,17 @@ Get-Content -LiteralPath $pass -Tail 8
 
 `.\verify.ps1` 单独构建隔离测试程序，检查图标恢复和配置保存。只检查文字渲染时可将上面的参数换成 `'--test','--type-only'`。只检查动画压力测试时可使用 `'--test','--motion-only','--stress'`。
 
+使用 `'--test','--drop-only'` 验证拖放、图标路径和滚轮输入。追加 `'--page-long'` 运行 2048 次中断翻页，或追加 `'--no-motion'` 验证关闭动效时的归类行为。
+
 只检查对齐辅助线时，使用 `'--test','--guides-only'`。再追加 `'--guide-long'`，可在展开和紧凑布局下各验证 1024 次吸附与取消。测试使用隔离配置，读取桌面用于构建界面。
 
 `./verify-launch.ps1` 在隔离目录中模拟安装器关闭，验证主程序、图标保护和主动退出。启动受 Windows 作业限制时遵循启动方的策略。诊断记录保存在 `%LOCALAPPDATA%\QiyuDesk\lifetime.log`。脚本升级时请以新生成的 `last-start.txt` 中的 Process 和版本号确认实际进程。
 
 ## 本版变更
+
+**v1.9.0 · 连续翻页与拖动预览**
+
+翻页中途可直接折返，展开分类时图标从原位过渡到列表。拖动归类先看落点，再决定是否松手。撤销会恢复之前的自动分类或手动规则。新的文字衬底在标题和文件名附近改善对比度，可以单独关闭。选择玻璃质感只改变雾化，保留当前透明度。
 
 **v1.8.1 · 独立启动**
 
