@@ -4,6 +4,14 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## v1.9.1 · 栖枝雀图标
+
+2026-12-24
+
+- 文件资源管理器中的程序图标按尺寸切换。40 像素及以下显示纯黑底白雀，44 像素起显示白底五枚墨印，枝条与山丘横贯其间。
+- 通知区使用独立的黑底特写。系统更改显示设置后，栖屿重新检查托盘尺寸，保持原来的双击和右键菜单。两套图标都随程序打包。
+- 新增 13 档通知区图标检查，覆盖尺寸、颜色和圆角透明度。启动验证记录实际加载的图标宽度。
+
 ## [v1.9.0 · 连续翻页、拖动预览与文字衬底](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.0)
 
 2026-12-24 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.9.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-Windows-x64.zip) · [与 v1.8.1 比较](https://github.com/zfk22/QiyuDesk/compare/v1.8.1...v1.9.0) · [SHA-256](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/SHA256SUMS.txt) · [20 秒交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)

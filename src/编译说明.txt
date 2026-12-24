@@ -1,4 +1,4 @@
-﻿栖屿桌面 1.9.0  ·  Windows x64
+﻿栖屿桌面 1.9.1  ·  Windows x64
 
 编译
 将压缩包完整解压到单独的可写目录。在此目录打开 PowerShell，运行 .\build.ps1，即可在同目录生成 Qiyu.exe。
@@ -31,7 +31,8 @@
 • Frost.cs 使用 Windows.UI.Composition 合成独立圆角蒙版。雾化窗口不接收激活或鼠标输入。Windows 10 使用本机合成接口，Windows 11 使用主机背景画刷属性。未启用系统透明效果、高对比度、远程桌面或接口不可用时回退到渐变半透明。
 • Reliability.cs 负责异步图标读取、文件监听、配置保存及恢复、桌面重连。
 • Visuals.cs 让顶栏、分区、常用栏和状态栏共用一个透明度百分比。Frost.cs 同步控制所有圆角区域的雾化。滑杆轨道独立保持对比度，文字和图标不随玻璃淡出。Preferences.cs 和 Theme.xaml 提供滑杆、菜单与设置。
-• Diagnostics.cs 为独立测试入口，logo.ico 是程序图标。系统应用图标按本机实际安装读取。
+• logo.ico 嵌入 Windows 程序图标。40 像素及以下使用黑底栖枝雀，44 像素起使用白底五指风景。tray.ico 是独立嵌入的通知区图标，各档均为黑底白雀。编译后只需保留主程序即可运行。
+• Diagnostics.cs 为独立测试入口。运行 --test --tray-only 可以检查通知区图标的 13 个尺寸、黑底、白色轮廓和透明圆角。系统应用图标按本机实际安装读取。
 • Codex.lnk 位于桌面时会显示独立入口。支持从 %LOCALAPPDATA%\QiyuDesk\icons\ 读取本机 Codex.png 或 Codex.ico，缺少时使用系统提供的图标。源码包不带第三方应用图标。
 
 验证

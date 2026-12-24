@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.9.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.9.1.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -177,6 +177,7 @@ partial class Qiyu : Window
 
     List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
     Forms.NotifyIcon tray;
+    System.Drawing.Size trayRequest;
     EventWaitHandle stop;
     Process helper;
     IntPtr watched;
@@ -379,8 +380,9 @@ partial class Qiyu : Window
             started = true;
             if (!test && !preview)
             {
-                tray = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(exe),
-                                              Text = "栖屿桌面 · 双击唤起", Visible = true };
+                tray = new Forms.NotifyIcon { Text = "栖屿桌面 · 双击唤起" };
+                RefreshTrayIcon();
+                tray.Visible = true;
                 tray.DoubleClick += delegate
                 {
                     Reveal();
@@ -516,6 +518,39 @@ partial class Qiyu : Window
         Width = r.Width - 20;
         Height = r.Height - 20;
     }
+    // Explorer chooses the size of the full application icon. The notification area
+    // always needs the close-up, even on displays where a small icon is 48 px or larger.
+    static System.Drawing.Icon ReadTrayIcon(System.Drawing.Size size)
+    {
+        using (var stream = typeof(Qiyu).Assembly.GetManifestResourceStream("tray.ico"))
+            return new System.Drawing.Icon(stream, size);
+    }
+    void RefreshTrayIcon()
+    {
+        if (closing || tray == null)
+            return;
+        var size = Forms.SystemInformation.SmallIconSize;
+        var previous = tray.Icon;
+        if (previous != null && trayRequest == size)
+            return;
+        System.Drawing.Icon next;
+        try
+        {
+            next = ReadTrayIcon(size);
+        }
+        catch (Exception ex)
+        {
+            Log("TrayIcon", ex);
+            if (previous != null)
+                return;
+            next = System.Drawing.Icon.ExtractAssociatedIcon(exe) ??
+                   (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
+        }
+        tray.Icon = next;
+        trayRequest = size;
+        if (previous != null)
+            previous.Dispose();
+    }
     void ScreenChange(object o, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == "WorkArea" && !closing)
@@ -533,6 +568,9 @@ partial class Qiyu : Window
             KeepWindowPosition(msg, b);
         if (msg == 0x031E || msg == 0x007E || msg == 0x0320)
             Dispatcher.BeginInvoke(new Action(FrostChanged));
+        // Let Windows finish applying display or scale changes before reading the new metrics.
+        if (tray != null && !closing && (msg == 0x02E0 || msg == 0x007E || msg == 0x001A))
+            Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
         if (msg == 0x020E) // WM_MOUSEHWHEEL, only messages addressed to this window.
             handled = HorizontalWheel(a, b);
         if (msg == 0xFF && mouseReady)

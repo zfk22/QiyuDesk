@@ -665,12 +665,46 @@ partial class Qiyu
         Ready();
         Pump(120);
     }
+    void CheckTrayIcons()
+    {
+        foreach (int n in new[] { 16, 20, 24, 28, 30, 32, 36, 40, 44, 48, 56, 60, 64 })
+        {
+            using (var icon = ReadTrayIcon(new System.Drawing.Size(n, n)))
+            using (var pixels = icon.ToBitmap())
+            {
+                int white = 0;
+                bool neutral = true;
+                for (int y = 0; y < n; ++y)
+                    for (int x = 0; x < n; ++x)
+                    {
+                        var c = pixels.GetPixel(x, y);
+                        if (c.A != 255)
+                            continue;
+                        neutral &= c.R == c.G && c.G == c.B;
+                        if (c.R > 240)
+                            white++;
+                    }
+                Check("black and white bird in notification area " + n + "px",
+                      icon.Width == n && icon.Height == n && icon.Handle != IntPtr.Zero && neutral &&
+                      pixels.GetPixel(0, 0).A < 12 &&
+                      pixels.GetPixel(n / 2, 1).ToArgb() == System.Drawing.Color.Black.ToArgb() &&
+                      white > n * n / 14 && white < n * n / 2);
+            }
+        }
+    }
     void RunTests()
     {
         Dispatcher.BeginInvoke(
             DispatcherPriority.ApplicationIdle, new Action(delegate {
                 try
                 {
+                    if (Environment.GetCommandLineArgs().Contains("--tray-only"))
+                    {
+                        CheckTrayIcons();
+                        File.WriteAllLines("pass.log", results.ToArray());
+                        Close();
+                        return;
+                    }
                     cfg.compact = false;
                     cfg.opacity = 60;
                     cfg.showCodex = true;
@@ -707,6 +741,7 @@ partial class Qiyu
                         Close();
                         return;
                     }
+                    CheckTrayIcons();
                     Shot("grid");
                     results.Add("Items " + items.Count + " icons " + cache.Count);
                     Check("desktop scanned", items.Count > 0);
