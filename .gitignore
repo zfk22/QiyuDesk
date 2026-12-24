@@ -34,6 +34,8 @@ qa-config/
 !docs/images/desktop.png
 !docs/images/compact.png
 !docs/images/resize-guides.png
+!docs/images/qiyu-bird.png
+!docs/images/qiyu-icons-1.9.1.png
 
 # Credentials and signing keys
 .env*

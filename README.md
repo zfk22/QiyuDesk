@@ -1,8 +1,8 @@
-# 栖屿桌面 · QiyuDesk
+# <img src="docs/images/qiyu-bird.png" width="32" height="32" alt=""> 栖屿桌面 · QiyuDesk
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**[下载 v1.9.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-Windows-x64.zip)**　[20 秒交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**[下载 v1.9.1 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/QiyuDesk-1.9.1-Windows-x64.zip)**　[v1.9.0 交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
 ![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
 
@@ -25,11 +25,11 @@
 
 ## 第一次使用
 
-1. 下载 [`QiyuDesk-1.9.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
+1. 下载 [`QiyuDesk-1.9.1-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/QiyuDesk-1.9.1-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
 2. 双击 `栖屿桌面.exe`，普通用户权限即可。新配置会先进入预览，可能同时看到两层图标。
 3. 点击右上角齿轮，开启「桌面模式」。栖屿会临时隐藏 Windows 原生图标，退出后恢复。请先退出其他桌面整理工具，Wallpaper Engine 可以继续运行。
 
-开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.9.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/SHA256SUMS.txt)中同名文件的摘要比对。
+开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.9.1-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/SHA256SUMS.txt)中同名文件的摘要比对。
 
 想单独试用时，在解压目录打开 PowerShell，运行 `.\栖屿桌面.exe --preview`。此模式使用临时配置，仍会读取桌面项目以显示预览。
 
@@ -88,11 +88,19 @@ Get-Content -LiteralPath $pass -Tail 8
 
 使用 `'--test','--drop-only'` 验证拖放、图标路径和滚轮输入。追加 `'--page-long'` 运行 2048 次中断翻页，或追加 `'--no-motion'` 验证关闭动效时的归类行为。
 
+使用 `'--test','--tray-only'` 检查通知区的 13 档图标，覆盖 16 至 64 像素的尺寸、颜色和透明圆角。
+
 只检查对齐辅助线时，使用 `'--test','--guides-only'`。再追加 `'--guide-long'`，可在展开和紧凑布局下各验证 1024 次吸附与取消。测试使用隔离配置，读取桌面用于构建界面。
 
 `./verify-launch.ps1` 在隔离目录中模拟安装器关闭，验证主程序、图标保护和主动退出。启动受 Windows 作业限制时遵循启动方的策略。诊断记录保存在 `%LOCALAPPDATA%\QiyuDesk\lifetime.log`。脚本升级时请以新生成的 `last-start.txt` 中的 Process 和版本号确认实际进程。
 
 ## 近期版本
+
+### [v1.9.1 · 栖枝雀图标](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.1)
+
+在文件资源管理器中，放大图标能看见五枚指印拼成的山丘、枝叶和小雀。缩小后只保留黑底白雀。双击任务栏通知区里的白雀即可唤起栖屿。找不到时，点任务栏右侧的向上箭头查看隐藏的图标。
+
+![白底五指图案、黑底栖枝雀，以及 16 至 40 像素的通知区图标](docs/images/qiyu-icons-1.9.1.png)
 
 ### [v1.9.0 · 连续翻页与拖动预览](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.0)
 
