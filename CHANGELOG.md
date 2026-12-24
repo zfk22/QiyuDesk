@@ -1,12 +1,14 @@
 # 栖屿桌面更新记录
 
-项目开始使用 Git 前，曾分别保存源码与可执行程序。这里按归档顺序导入，每个标签的 `src/` 都保留该版源码包内的原始文件及编码。Git 提交时间记录导入时间，以下时间取自本地归档（UTC+8）。
+早期版本按本地归档顺序导入 Git，提交时间记录导入时间。从 v1.8.0 起，版本标签指向对应的开发提交，独立源码包保留该标签下 `src/` 的原始文件和编码，另附 MIT 许可证。以下日期均按 UTC+8 记录。
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
-## v1.9.0 · 连续翻页、拖动预览与文字衬底
+## [v1.9.0 · 连续翻页、拖动预览与文字衬底](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.0)
 
-2026-12-24 · [翻页](src/PageGesture.cs) · [归类预览](src/DropFeedback.cs) · [材质](src/Reading.cs)
+2026-12-24 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.9.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-Windows-x64.zip) · [与 v1.8.1 比较](https://github.com/zfk22/QiyuDesk/compare/v1.8.1...v1.9.0) · [SHA-256](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/SHA256SUMS.txt) · [20 秒交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)
+
+[翻页](https://github.com/zfk22/QiyuDesk/blob/v1.9.0/src/PageGesture.cs) · [归类预览](https://github.com/zfk22/QiyuDesk/blob/v1.9.0/src/DropFeedback.cs) · [材质](https://github.com/zfk22/QiyuDesk/blob/v1.9.0/src/Reading.cs)
 
 - 拖动页码或文件间的空隙预览相邻页，短拖回弹，按 Esc 取消。滚轮可中途反向，翻页只移动文件区。支持 Windows 横向滚轮及小步长输入。
 - 从原图标的尺寸和位置开始展开。换行时避开相邻图标，路径冲突时使用局部淡入淡出。双击空白处隐藏和唤出、常用栏连点都能从当前状态接续。
@@ -15,17 +17,21 @@
 - 增加清透、均衡、柔雾三档雾化与独立的文字衬底开关。沿用已保存的透明度、雾化值和主题。衬底不读取壁纸，完全透明时消失。
 - 增加中途反向、循环翻页、图标路径、拖放取消、撤销、材质与关闭动画时的回归测试。
 
-## v1.8.1 · 启动器退出后保持桌面可用
+## [v1.8.1 · 启动器退出后保持桌面可用](https://github.com/zfk22/QiyuDesk/releases/tag/v1.8.1)
 
-2026-12-24 · [启动逻辑](src/DesktopLaunch.cs) · [专项验证](src/verify-launch.ps1)
+2026-12-24 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.8.1/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.8.1/QiyuDesk-1.8.1-Windows-x64.zip) · [与 v1.8.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.8.0...v1.8.1) · [SHA-256](https://github.com/zfk22/QiyuDesk/releases/download/v1.8.1/SHA256SUMS.txt)
+
+[启动逻辑](https://github.com/zfk22/QiyuDesk/blob/v1.8.1/src/DesktopLaunch.cs) · [专项验证](https://github.com/zfk22/QiyuDesk/blob/v1.8.1/src/verify-launch.ps1)
 
 - 修复从某些安装脚本或开发工具启动后，启动器更新时主程序和图标保护一起结束的问题。仅在 Windows 作业明确允许独立子进程且只配置了随启动器关闭的限制时，交由同一个程序独立运行。保留受限环境的策略。
 - 保持登录启动、单实例、主动退出和图标恢复行为。退出后不会自动重开。使用本地的有限大小日志记录启动方式、进程号与正常退出原因，不记录桌面项目。
 - 增加隔离测试，模拟启动器结束和不允许独立启动两种情形。
 
-## v1.8.0 · 分类栏对齐辅助线
+## [v1.8.0 · 分类栏对齐辅助线](https://github.com/zfk22/QiyuDesk/releases/tag/v1.8.0)
 
-2026-12-23 · [对齐逻辑](src/ResizeGuides.cs) · [专项验证](src/ResizeGuideChecks.cs)
+2026-12-23 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.8.0/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.8.0/QiyuDesk-1.8.0-Windows-x64.zip) · [与 v1.7.1 比较](https://github.com/zfk22/QiyuDesk/compare/v1.7.1...v1.8.0) · [SHA-256](https://github.com/zfk22/QiyuDesk/releases/download/v1.8.0/SHA256SUMS.txt) · [10 秒对齐演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.8.0/QiyuDesk-1.8.0-demo.mp4)
+
+[对齐逻辑](https://github.com/zfk22/QiyuDesk/blob/v1.8.0/src/ResizeGuides.cs) · [专项验证](https://github.com/zfk22/QiyuDesk/blob/v1.8.0/src/ResizeGuideChecks.cs)
 
 - 拖动上边或下边时显示横向对齐线，拖动左右边时显示竖向对齐线。拖动角点时，两条轴可以独立吸附和释放。
 - 边缘相距约 5 DIP 时吸附，继续拖到超过 8 DIP 就能脱开。长线表示同边齐平，短刻度表示相邻框的默认留缝。按住 `Shift` 可以自由调整。
@@ -100,7 +106,9 @@
 
 | 版本 | 原始程序 SHA-256 |
 | --- | --- |
-| v1.8.0 | `c8d3d131f023b6b1b15c1118fcf599ceae856ab3ab09dd109b495cc1b5b9b7a6` |
+| [v1.9.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.0) | `62bba2ed9fa7a434859b7ebcc6200a88d0714be9e90227a12a7e95a59daf7848` |
+| [v1.8.1](https://github.com/zfk22/QiyuDesk/releases/tag/v1.8.1) | `8812ab2685c45dd6be85545a368c3f77a0a988c58f8fda8d631025f996aaf4fb` |
+| [v1.8.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.8.0) | `c8d3d131f023b6b1b15c1118fcf599ceae856ab3ab09dd109b495cc1b5b9b7a6` |
 | [v1.7.1](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.1) | `90521de900fb0b693102843bb86797ac4dc26022e5bea5be856d1d4a6c75ee8a` |
 | [v1.7.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.7.0) | `f394d22d48903ffa063053295884719558ce2d84ac113ac53afa54e59a36c375` |
 | [v1.6.0](https://github.com/zfk22/QiyuDesk/releases/tag/v1.6.0) | `3224f1fefb431bfb3c38d06b64d849de7bd7dd88f50b55f5b3b04285edab5485` |

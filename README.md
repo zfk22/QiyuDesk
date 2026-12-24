@@ -2,7 +2,7 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**当前源码 v1.9.0**　[GitHub 下载 v1.7.1 · Windows x64](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)　[v1.7.1 动效演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**[下载 v1.9.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-Windows-x64.zip)**　[20 秒交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
 ![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
 
@@ -21,15 +21,15 @@
 
 ![在右下角调整宽高时，同时对齐右侧和下方的分类栏](docs/images/resize-guides.png)
 
-下面的便携包链接指向 v1.7.1。要体验 v1.9.0 的新版交互、独立启动和对齐辅助线，请参阅[从源码编译](#从源码编译)。
+按住 `Shift` 可暂时关闭吸附，按 `Esc` 可取消调整。松手后还能用 `Ctrl + Z` 撤销。[查看 10 秒对齐演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.8.0/QiyuDesk-1.8.0-demo.mp4)
 
 ## 第一次使用
 
-1. 下载 [`QiyuDesk-1.7.1-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/QiyuDesk-1.7.1-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
+1. 下载 [`QiyuDesk-1.9.0-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
 2. 双击 `栖屿桌面.exe`，普通用户权限即可。新配置会先进入预览，可能同时看到两层图标。
 3. 点击右上角齿轮，开启「桌面模式」。栖屿会临时隐藏 Windows 原生图标，退出后恢复。请先退出其他桌面整理工具，Wallpaper Engine 可以继续运行。
 
-开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.7.1-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.7.1/SHA256SUMS.txt)中同名文件的摘要比对。
+开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.9.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/SHA256SUMS.txt)中同名文件的摘要比对。
 
 想单独试用时，在解压目录打开 PowerShell，运行 `.\栖屿桌面.exe --preview`。此模式使用临时配置，仍会读取桌面项目以显示预览。
 
@@ -92,17 +92,17 @@ Get-Content -LiteralPath $pass -Tail 8
 
 `./verify-launch.ps1` 在隔离目录中模拟安装器关闭，验证主程序、图标保护和主动退出。启动受 Windows 作业限制时遵循启动方的策略。诊断记录保存在 `%LOCALAPPDATA%\QiyuDesk\lifetime.log`。脚本升级时请以新生成的 `last-start.txt` 中的 Process 和版本号确认实际进程。
 
-## 本版变更
+## 近期版本
 
-**v1.9.0 · 连续翻页与拖动预览**
+### [v1.9.0 · 连续翻页与拖动预览](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.0)
 
 翻页中途可直接折返，展开分类时图标从原位过渡到列表。拖动归类先看落点，再决定是否松手。撤销会恢复之前的自动分类或手动规则。新的文字衬底在标题和文件名附近改善对比度，可以单独关闭。选择玻璃质感只改变雾化，保留当前透明度。
 
-**v1.8.1 · 独立启动**
+### [v1.8.1 · 独立启动](https://github.com/zfk22/QiyuDesk/releases/tag/v1.8.1)
 
 从允许独立启动的临时命令环境打开栖屿后，关闭启动器仍能继续使用桌面。原有登录项和托盘退出方式保持不变。
 
-**v1.8.0 · 分类栏对齐辅助线**
+### [v1.8.0 · 分类栏对齐辅助线](https://github.com/zfk22/QiyuDesk/releases/tag/v1.8.0)
 
 - 拖动上边或下边时显示横向对齐线，拖动左右边时显示竖向对齐线。拖动角点时，两条轴可以独立吸附和释放。
 - 边缘相距约 5 DIP 时吸附，继续拖到超过 8 DIP 就能脱开。长线表示同边齐平，短刻度表示相邻框的默认留缝。按住 `Shift` 可以自由调整。
