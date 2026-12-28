@@ -102,17 +102,19 @@ partial class Qiyu
         bool dailyReady = backedUpDate == DateTime.Today;
         string title = safeMode ? "已暂停加载桌面" : dailyReady ? "自动备份已开启" : "今日备份待完成";
         summary.Children.Add(RecoveryText(title, 16, RecoveryInk, true));
-        string detail = safeMode ? safetyReason :
-            dailyReady ? "每天自动保存一次，保留最近 7 天的布局。" : "请检查备份目录和磁盘空间，稍后会自动重试。";
-        var info = RecoveryText(detail, 13, RecoveryMuted);
-        info.Margin = new Thickness(0, 3, 0, 0);
-        summary.Children.Add(info);
+        if (safeMode || !dailyReady)
+        {
+            var detail = safeMode ? safetyReason : "请检查备份目录和磁盘空间，稍后会自动重试。";
+            var info = RecoveryText(detail, 13, RecoveryMuted);
+            info.Margin = new Thickness(0, 3, 0, 0);
+            summary.Children.Add(info);
+        }
         row.Children.Add(summary);
-        return new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(16, 15, 16, 15),
+        return new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(16, 12, 16, 12),
                             Background = SystemParameters.HighContrast ? Brushes.Transparent :
                                 B(safeMode ? (cfg.light ? "#FFF2DA" : "#362C26") :
                                              (cfg.light ? "#E0F3EE" : "#1C3334")),
-                            Child = row, Margin = new Thickness(0, 20, 0, 0) };
+                            Child = row, Margin = new Thickness(0, 16, 0, 0) };
     }
 
     FrameworkElement RecoveryRow(LayoutBackup entry, int index)
@@ -156,22 +158,16 @@ partial class Qiyu
         var close = safeMode ? RecoveryButton("QuitRecovery", "退出栖屿", ExitFromMenu, false, true) :
                                RecoveryButton("CloseRecovery", returnToOptions ? "返回设置" : "完成", CloseRecovery, false, true);
         Add(header, close, Dock.Right);
-        var heading = Row();
-        heading.Children.Add(T(safeMode ? "安全模式" : "备份与恢复", 24, RecoveryInk, true));
-        if (TrialWindow || (test && trialBuild))
-        {
-            var trialTag = T("独立试用", 12, RecoveryMuted);
-            trialTag.Margin = new Thickness(12, 6, 0, 0);
-            heading.Children.Add(trialTag);
-        }
-        header.Children.Add(heading);
+        header.Children.Add(T(safeMode ? "安全模式" : "备份与恢复", 24, RecoveryInk, true));
         all.Children.Add(header);
-        string intro = profileBlocked ? "原文件已保留，读取成功前暂停覆盖和恢复。" :
-                           safeMode ? "可以先恢复一份布局，再选择返回普通模式。直接退出会保留安全模式。" :
-                                 "恢复前会自动保存当前布局，桌面文件保持原样。";
-        var description = RecoveryText(intro, 14, RecoveryMuted);
-        description.Margin = new Thickness(1, 7, 0, 0);
-        all.Children.Add(description);
+        if (safeMode)
+        {
+            string intro = profileBlocked ? "原文件已保留，读取成功前暂停覆盖和恢复。" :
+                                            "可以先恢复一份布局，再选择返回普通模式。直接退出会保留安全模式。";
+            var description = RecoveryText(intro, 14, RecoveryMuted);
+            description.Margin = new Thickness(1, 7, 0, 0);
+            all.Children.Add(description);
+        }
         all.Children.Add(RecoveryHero());
         List<LayoutBackup> records;
         try { records = vault.List(); }

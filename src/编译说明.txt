@@ -1,4 +1,4 @@
-﻿栖屿桌面 1.11.0 Beta  ·  Windows x64
+﻿栖屿桌面 1.11.0 Beta 2  ·  Windows x64
 
 编译
 将压缩包完整解压到单独的可写目录。在该目录打开 PowerShell。

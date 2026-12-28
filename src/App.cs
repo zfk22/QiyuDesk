@@ -20,6 +20,7 @@ using Microsoft.Win32;
 using System.Runtime.InteropServices;
 #if QIYU_TRIAL
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面试用版")]
+[assembly:System.Reflection.AssemblyFileVersion("1.11.0.1")]
 [assembly:System.Reflection.AssemblyProduct("栖屿桌面 · 独立试用")]
 #else
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]

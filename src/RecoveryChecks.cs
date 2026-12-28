@@ -156,6 +156,25 @@ partial class Qiyu
         root.UpdateLayout();
     }
 
+    void CheckRecoverySummary()
+    {
+        root.UpdateLayout();
+        var labels = TextTree(root).OfType<TextBlock>().Where(t => t.IsVisible).ToArray();
+        var title = labels.Single(t => t.Text == "备份与恢复");
+        var automatic = labels.Single(t => t.Text == "自动备份已开启");
+        var action = RecoveryControl("BackupNow");
+        Func<FrameworkElement, double> center = control =>
+            control.TranslatePoint(new Point(0, control.ActualHeight / 2), root).Y;
+        string mode = cfg.light ? "light" : "dark";
+        Check(mode + " header contains only its title and action above the status card",
+              labels.Where(t => center(t) < center(automatic) - 20)
+                    .All(t => t == title || t.Text == "完成" || t.Text == "返回设置"));
+        Check(mode + " ready state is one centered row with an actionable button",
+              Math.Abs(center(automatic) - center(action)) < 2 && action.IsEnabled &&
+              labels.Where(t => Math.Abs(center(t) - center(automatic)) < 30)
+                    .All(t => t == automatic || t.Text == "立即备份"));
+    }
+
     void RecoveryShot(string filename)
     {
         root.UpdateLayout();
@@ -221,10 +240,11 @@ partial class Qiyu
         OpenRecovery();
         Check("full backup panel replaces all active file targets", backupOpen && root.Children.Count == 1 &&
               views.Count == 0 && dock == null && search == null && RecoveryControl("BackupNow").IsEnabled);
+        CheckRecoverySummary();
+        RecoveryShot("backups");
         ChooseRecovery("BackupNow");
         var selected = vault.List().First();
         Check("manual button captures current layout", selected.Kind == "manual" && vault.Load(selected).opacity == 33);
-        RecoveryShot("backups");
         ChooseRecovery("CloseRecovery");
         Check("close returns to board", !backupOpen && !safeMode && !setup && search != null);
         cfg = new Config { initialized = true, light = true, opacity = 61, compact = true };
@@ -255,6 +275,7 @@ partial class Qiyu
         Check("undo restores the pre-click state", !backupOpen && cfg.light && cfg.compact && cfg.opacity == 66 &&
               cfg.pins.Count == 0 && ReadConfig(file).opacity == 66);
         OpenRecovery();
+        CheckRecoverySummary();
         RecoveryShot("backups-light");
         byte[] unchanged = File.ReadAllBytes(file);
         var changed = vault.Save("manual", LayoutBytes(cfg), DateTime.Now.AddMinutes(2));
@@ -271,6 +292,11 @@ partial class Qiyu
         string blocked = Path.Combine(dir, "blocked");
         File.WriteAllText(blocked, "busy");
         vault = new BackupVault(blocked, BuildNumber, ParseConfig);
+        backedUpDate = DateTime.MinValue;
+        LayoutBoard();
+        root.UpdateLayout();
+        Check("unavailable storage still explains how to retry",
+              TextTree(root).OfType<TextBlock>().Any(t => t.IsVisible && t.Text.Contains("自动重试")));
         ManualBackup();
         Check("manual write errors leave the current file untouched", recoveryError && !savingRecovery &&
               File.ReadAllBytes(file).SequenceEqual(unchanged) && File.ReadAllText(blocked) == "busy");
@@ -400,6 +426,8 @@ partial class Qiyu
             Check("locked primary enters read-only recovery instead of loading the old fallback",
                   safeMode && backupOpen && profileBlocked && !pendingSave && RecoveryControl("RetryProfile").IsEnabled &&
                   RecoveryControl("ResetDamaged") == null && !RecoveryControl("RestorePoint0").IsEnabled);
+            Check("locked file reason remains visible",
+                  TextTree(root).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == safetyReason));
             Check("locked primary prevents keyboard and direct restore", !RestoreLayout(point));
             ChooseRecovery("RetryProfile");
             Check("unsuccessful reread stays paused without queuing writes", safeMode && !pendingSave && profileBlocked);
