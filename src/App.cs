@@ -18,8 +18,13 @@ using Forms = System.Windows.Forms;
 using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
+#if QIYU_TRIAL
+[assembly:System.Reflection.AssemblyTitle("栖屿桌面试用版")]
+[assembly:System.Reflection.AssemblyProduct("栖屿桌面 · 独立试用")]
+#else
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.10.0.0")]
+#endif
+[assembly:System.Reflection.AssemblyVersion("1.11.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -94,6 +99,12 @@ partial class Qiyu : Window
     {
         try
         {
+            if (trialBuild)
+            {
+                dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                   "QiyuDesk-Trial");
+                session += "_Trial";
+            }
 #if QA_ISOLATED
             dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa-config");
             session +=
@@ -103,7 +114,8 @@ partial class Qiyu : Window
 #endif
             if (args.Length == 4 && args[0] == "--guard")
             {
-                Guard(args);
+                if (!trialBuild)
+                    Guard(args);
                 return;
             }
             preview = args.Contains("--preview") || args.Contains("--gesture-preview");
@@ -124,11 +136,23 @@ partial class Qiyu : Window
                 return;
             bool created;
             wake = new EventWaitHandle(false, EventResetMode.AutoReset, session, out created);
+            bool requestSafety = args.Contains("--safe-mode");
             if (!created)
             {
+                if (requestSafety)
+                {
+                    EventWaitHandle request;
+                    if (EventWaitHandle.TryOpenExisting(session + "_Safe", out request))
+                        using (request) request.Set();
+                }
                 if (!args.Contains("--startup"))
                     wake.Set();
                 return;
+            }
+            if (!test && !preview)
+            {
+                safeRequest = new EventWaitHandle(false, EventResetMode.AutoReset, session + "_Safe");
+                BeginProtectedSession(requestSafety);
             }
             var app = new Application();
             if (!test && !preview)
@@ -151,9 +175,13 @@ partial class Qiyu : Window
                 exitReason = "ui-error";
                 Log("UI", error.Exception);
             };
-            int result = app.Run(new Qiyu(args.Contains("--startup")));
+            int result = app.Run(new Qiyu(!TrialWindow && args.Contains("--startup")));
             if (!test && !preview)
+            {
+                if (result == 0 && exitReason != "ui-error")
+                    EndProtectedSession();
                 RecordLifetime("exit reason=" + exitReason + " code=" + result);
+            }
         }
         catch (Exception e)
         {
@@ -338,14 +366,22 @@ partial class Qiyu : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         using (var stream = typeof(Qiyu).Assembly.GetManifestResourceStream("Theme.xaml"))
             Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream));
-        LoadConfig();
-        UiMotion.UserEnabled = cfg.animate;
-        StartIcons();
-        Scan();
+        PrepareProfile();
+        UiMotion.UserEnabled = cfg.animate && !safeMode;
+        if (TrialWindow)
+        {
+            Title = "栖屿桌面  " + BuildNumber + "   ·   独立试用";
+            AllowsTransparency = false;
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanMinimize;
+            ShowInTaskbar = true;
+        }
+        if (!safeMode)
+            StartBoard();
         Fit();
         Content = root;
         Palette();
-        if ((cfg.autoDesk || startup) && !preview && !test)
+        if (!safeMode && !TrialWindow && (cfg.autoDesk || startup) && !preview && !test)
             ShowActivated = false;
         if (preview)
         {
@@ -370,18 +406,14 @@ partial class Qiyu : Window
         {
             hwnd = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
-#if QA_ISOLATED
-            hot = false;
-#else
-            hot = !preview && !test && Desk.RegisterHotKey(hwnd, 17, 0x4003, 32);
-#endif
+            ConfigureHotkey();
         };
         Loaded += delegate
         {
             if (started)
                 return;
             started = true;
-            if (!test && !preview)
+            if (!test && !preview && !TrialWindow)
             {
                 tray = new Forms.NotifyIcon { Text = "栖屿桌面 · 双击唤起" };
                 RefreshTrayIcon();
@@ -405,17 +437,29 @@ partial class Qiyu : Window
                     Reveal();
                     Settings();
                 });
+                m.Items.Add("备份与恢复", null, delegate { Reveal(); OpenRecovery(); });
                 m.Items.Add("恢复原桌面", null, delegate {
-                    Release();
-                    HidePanel();
+                    if (safeMode)
+                        Reveal();
+                    else
+                    {
+                        Release();
+                        HidePanel();
+                    }
                 });
                 m.Items.Add("退出栖屿", null, delegate { ExitFromMenu(); });
-                Watch();
-                SystemParameters.StaticPropertyChanged += ScreenChange;
-                if (cfg.autoDesk)
-                    EnableDesk(false);
             }
-            if (!test && !preview && NeedsGuide(cfg))
+            if (!test && !preview)
+            {
+                SystemParameters.StaticPropertyChanged += ScreenChange;
+                if (!safeMode)
+                {
+                    Watch();
+                    if (cfg.autoDesk && !TrialWindow)
+                        EnableDesk(false);
+                }
+            }
+            if (!safeMode && !test && !preview && NeedsGuide(cfg))
                 BeginGuide(false);
             else
                 LayoutBoard();
@@ -430,15 +474,17 @@ partial class Qiyu : Window
                     StartGesturePreview();
                 return;
             }
-            if (startup && !activeDesk)
+            if (startup && !activeDesk && !safeMode)
             {
                 HidePanel();
                 waitingForShell = cfg.autoDesk;
             }
-            else if (!startup && !GuideOpen && Itop())
+            else if (!safeMode && !TrialWindow && !startup && !GuideOpen && Itop())
                 Tell("检测到 iTop。请先退出 iTop，再开启桌面模式。");
+            AnnounceProtection();
 #if QA_ISOLATED
-            tray.Visible = false;
+            if (tray != null)
+                tray.Visible = false;
 #endif
             if (activeDesk)
                 QueueSettle();
@@ -478,8 +524,18 @@ partial class Qiyu : Window
         };
         PreviewKeyDown += Keys;
         PreviewKeyUp += (sender, e) => RefreshDragModifier(e);
-        PreviewMouseDown += delegate
+        PreviewMouseDown += (sender, e) =>
         {
+            // A second press on a just-dismissed Restore button must not open the file behind it.
+            if (e.ChangedButton == MouseButton.Left)
+            {
+                if (!backupOpen && lastPressInRecovery && e.ClickCount > 1)
+                {
+                    e.Handled = true;
+                    return;
+                }
+                lastPressInRecovery = backupOpen;
+            }
             ClearSelection();
         };
         PreviewMouseDown += PanelDown;
@@ -502,8 +558,7 @@ partial class Qiyu : Window
             StopIcons();
             timer.Stop();
             SystemParameters.StaticPropertyChanged -= ScreenChange;
-            if (hot)
-                Desk.UnregisterHotKey(hwnd, 17);
+            ConfigureHotkey();
             StopGuard();
             if (tray != null)
             {
@@ -516,6 +571,21 @@ partial class Qiyu : Window
                 w.Dispose();
         };
     }
+    void ConfigureHotkey()
+    {
+#if !QA_ISOLATED
+        bool wanted = !safeMode && !trialBuild && !preview && !test && !closing && hwnd != IntPtr.Zero;
+        if (!wanted && hot)
+        {
+            Desk.UnregisterHotKey(hwnd, 17);
+            hot = false;
+        }
+        else if (wanted && !hot)
+            hot = Desk.RegisterHotKey(hwnd, 17, 0x4003, 32);
+#else
+        hot = false;
+#endif
+    }
     void Fit()
     {
         var r = SystemParameters.WorkArea;
@@ -523,6 +593,13 @@ partial class Qiyu : Window
         Top = r.Top + 10;
         Width = r.Width - 20;
         Height = r.Height - 20;
+        if (TrialWindow)
+        {
+            Width = Math.Min(1260, r.Width - 56);
+            Height = Math.Min(800, r.Height - 52);
+            Left = r.Left + (r.Width - Width) / 2;
+            Top = r.Top + (r.Height - Height) / 2;
+        }
     }
     // Explorer chooses the size of the full application icon. The notification area
     // always needs the close-up, even on displays where a small icon is 48 px or larger.
@@ -586,7 +663,7 @@ partial class Qiyu : Window
             BlankDesktop.Load(wallpaperClicks);
             BlankDesktop.Load(panelClicks);
         }
-        if (msg == 0x312 && a.ToInt32() == 17)
+        if (msg == 0x312 && a.ToInt32() == 17 && hot)
         {
             handled = true;
             if (IsVisible && IsActive && !focus)
@@ -623,7 +700,7 @@ partial class Qiyu : Window
         StopLaunchWatch();
         panelClicks.Reset();
         wallpaperClicks.Reset();
-        if (preview)
+        if (preview || TrialWindow)
         {
             WindowState = WindowState.Minimized;
             return;
@@ -646,7 +723,7 @@ partial class Qiyu : Window
         Show();
         if (!Activate())
             requestedFront = false;
-        if (!GuideOpen)
+        if (!GuideOpen && !backupOpen)
             FocusMode(false);
     }
     void SwitchView()
@@ -673,6 +750,15 @@ partial class Qiyu : Window
     }
     void Keys(object o, KeyEventArgs e)
     {
+        if (backupOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                CloseRecovery();
+            }
+            return;
+        }
         if (GuideOpen)
         {
             GuideKeys(e);
@@ -761,7 +847,7 @@ partial class Qiyu : Window
     Border dock;
     void Draw()
     {
-        if (GuideOpen)
+        if (GuideOpen || backupOpen)
             return;
         FinishTransition();
         ClearSectionViews();
@@ -1006,6 +1092,10 @@ partial class Qiyu : Window
 
     void Settings()
     {
+        if (safeMode)
+            return;
+        if (backupOpen)
+            backupOpen = false;
         if (GuideOpen)
         {
             if (guideReview)
@@ -1014,6 +1104,7 @@ partial class Qiyu : Window
                 GuideHint("请先完成三步引导并选择模式，再打开设置。");
             return;
         }
+        ClearTrialTip();
         enteringPreferences = true;
         if (!managing)
             preferencesOffset = 0;
@@ -1026,7 +1117,7 @@ partial class Qiyu : Window
     }
     bool Startup()
     {
-        if (test || preview)
+        if (test || preview || trialBuild)
             return false;
         using (var k = Registry.CurrentUser.OpenSubKey(
                    @"Software\Microsoft\Windows\CurrentVersion\Run")) return k != null &&
@@ -1034,7 +1125,7 @@ partial class Qiyu : Window
     }
     void ToggleStartup()
     {
-        if (preview || test)
+        if (preview || test || trialBuild || safeMode)
             return;
         try
         {

@@ -280,7 +280,7 @@ partial class Qiyu
         Add(lower, SelectButton("完成", true, delegate { FocusMode(false); }), Dock.Right);
         Add(lower, Btn("退出栖屿", ExitFromMenu), Dock.Left);
         Add(lower, Btn("使用引导", delegate { BeginGuide(true); }, "重看三步引导，不会更改桌面模式"), Dock.Left);
-        Add(lower, Btn("打开配置目录", delegate { Explore(dir, false); }), Dock.Left);
+        Add(lower, Btn("备份与恢复", OpenRecovery, "备份布局、恢复历史版本或进入安全模式"), Dock.Left);
         Add(all, lower, Dock.Bottom);
         Action<string, FrameworkElement> lineItem = (title, ctl) =>
         {
@@ -384,21 +384,26 @@ partial class Qiyu
                          LayoutBoard();
                      }));
         divider();
-        lineItem("桌面模式", Choose("关闭", "开启", cfg.autoDesk, delegate {
-                     if (cfg.autoDesk)
-                         Release();
-                     else
-                         EnableDesk(true);
-                     Draw();
-                 }));
-        var hint = T(activeDesk     ? "原生桌面图标已隐藏，退出栖屿时自动恢复。"
-                     : cfg.autoDesk ? "等待连接桌面。请先退出 iTop。"
-                                    : "开启后会隐藏原生图标，保留动态壁纸。",
-                     12, muted);
-        hint.Margin = new Thickness(4, 0, 4, 7);
-        stack.Children.Add(hint);
-        lineItem("双击空白处隐藏或唤出", Choose("关闭", "开启", cfg.doubleBlank, ToggleSetting));
-        lineItem("开机启动", Choose("关闭", "开启", Startup(), ToggleStartup));
+        if (!TrialWindow)
+        {
+            lineItem("桌面模式", Choose("关闭", "开启", cfg.autoDesk, delegate {
+                         if (cfg.autoDesk)
+                             Release();
+                         else
+                             EnableDesk(true);
+                         Draw();
+                     }));
+            var hint = T(activeDesk     ? "原生桌面图标已隐藏，退出栖屿时自动恢复。"
+                         : cfg.autoDesk ? "等待连接桌面。请先退出 iTop。"
+                                        : "开启后会隐藏原生图标，保留动态壁纸。",
+                         12, muted);
+            hint.Margin = new Thickness(4, 0, 4, 7);
+            stack.Children.Add(hint);
+            lineItem("双击空白处隐藏或唤出", Choose("关闭", "开启", cfg.doubleBlank, ToggleSetting));
+            lineItem("开机启动", Choose("关闭", "开启", Startup(), ToggleStartup));
+        }
+        else
+            lineItem("独立试用", T("不会接管桌面或修改开机启动", 12, muted));
         divider();
         var guide = T("拖标题移动，拖边框缩放。在页码或文件间空白处横拖可预览相邻页。", 12, muted);
         guide.Margin = new Thickness(4, 4, 4, 8);

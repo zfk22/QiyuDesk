@@ -167,4 +167,28 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <ControlTemplate x:Key="RecoveryButton" TargetType="{x:Type Button}">
+        <Grid>
+            <Border CornerRadius="18" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"/>
+            <Border x:Name="State" CornerRadius="18" Background="{TemplateBinding Foreground}" Opacity="0"/>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            <Border x:Name="Focus" CornerRadius="21" BorderBrush="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
+                    BorderThickness="2" Margin="-3" Visibility="Collapsed"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="State" Property="Opacity" Value=".09"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="State" Property="Opacity" Value=".18"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Focus" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value=".5"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
 </ResourceDictionary>

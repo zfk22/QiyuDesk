@@ -1,9 +1,19 @@
-﻿栖屿桌面 1.10.0  ·  Windows x64
+﻿栖屿桌面 1.11.0 Beta  ·  Windows x64
 
 编译
-将压缩包完整解压到单独的可写目录。在此目录打开 PowerShell，运行 .\build.ps1，即可在同目录生成 Qiyu.exe。
+将压缩包完整解压到单独的可写目录。在该目录打开 PowerShell。
+• 本次独立试用包使用 .\build.ps1 -Trial，生成 Qiyu.exe，压缩包中命名为“栖屿桌面试用版.exe”。
+• 直接运行 .\build.ps1 生成常规桌面构建，会使用正式配置与实例名。需要隔离试用时务必加 -Trial。
+• 重编译时请使用未运行的文件名。本次不提供安装器或自动更新。
 使用 Windows 10 22H2 x64 本机自带的 .NET Framework 4.8、WPF、System.Numerics 和系统 WinMetadata。无需 NuGet 或额外的 .NET SDK。开发和实测环境为 Windows 10 19045。
-重编译时使用未运行的文件名。当前交付的中文名称为“栖屿桌面.exe”。
+
+备份与恢复
+• 试用版独立运行在窗口内，配置目录为 %LOCALAPPDATA%\QiyuDesk-Trial。第一次启动时尝试复制正式布局，后续写入只在试用目录内。不会隐藏 Windows 图标、注册唤起热键或修改登录启动。
+• RecoveryFiles.cs 负责同目录写入后替换、校验布局摘要、保留最近七个自然日的自动备份与最近十份恢复前的副本。手动备份和升级前备份单独保存。版本归档为本机构建的 exe.bak，程序不会执行归档。
+• RecoveryFlow.cs 在图标线程和桌面接管之前检查启动记录。一次非正常退出会提醒，连续两次进入安全模式。也可传入 --safe-mode。安全模式中可恢复布局，明确点「返回普通模式」后才加载桌面。
+• RecoveryPanel.cs 负责历史列表、不可用状态、恢复和撤回。恢复保留当前桌面模式，受损文件无法读取时禁止覆盖。目录内的 XML 可能包含本地路径，请勿随测试报告上传。
+• 在新的空目录以 --test --recovery-only --stress 运行生成的 exe，可检查恢复、撤回、损坏、文件占用、跨天轮换和启动标记。backups.png、backups-light.png、safe-mode.png 和 recovered.png 仅包含用样例数据生成的恢复界面。
+• 分别执行 .\verify.ps1 -Trial、.\verify.ps1 -FreshTrial、.\verify.ps1 -Recovery，验证隔离试用、有引导的新用户和可接管模拟桌面的常规构建。脚本只会结束隔离目录中的测试进程，在模拟图标层验证异常退出与安全启动。
 
 文件
 • FirstRun.cs 和 FirstRun.xaml 实现首次使用的三步引导。XAML 和托盘图标嵌入程序，无需额外资源文件。仅新配置写入 guidePending，完成引导后清除。旧版配置缺少此字段时跳过引导。设置里的「使用引导」可随时重看。

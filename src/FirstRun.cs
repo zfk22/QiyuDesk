@@ -82,8 +82,8 @@ partial class Qiyu
         var next = GuidePart<Button>("Next");
         next.Click += delegate { SetGuideStep(guideStep + 1); };
         var done = GuidePart<Button>("Done");
-        done.Content = review ? "返回设置" : "先预览";
-        if (review)
+        done.Content = review ? "返回设置" : TrialWindow ? "进入独立试用" : "先预览";
+        if (review || TrialWindow)
             done.Style = (Style)guidePage.Resources["Primary"];
         done.Click += delegate { FinishGuide(); };
         var enable = GuidePart<Button>("Enable");
@@ -122,6 +122,15 @@ partial class Qiyu
             title.Text = "安全退出";
             copy.Text = "右击任务栏里的小白鸟，找不到时先点右下角的 ∧。\n选「退出栖屿」还原图标。选「恢复原桌面」则留在后台。";
         }
+        if (TrialWindow)
+        {
+            if (step == 0)
+                copy.Text = "试用窗口会显示桌面上的文件和快捷方式。\n它们指向原文件，分类和偏好单独保存。";
+            else if (step == 1)
+                copy.Text = "正式版可隐藏原图标并保留动态壁纸。\n试用版只在窗口内运行，不会接管桌面。";
+            else
+                copy.Text = "试用时点窗口右上角的 × 即可退出。\n正式版可右击任务栏的小白鸟，选择「退出栖屿」。";
+        }
         for (int i = 0; i < 3; i++)
         {
             var marker = GuidePart<Border>("Marker" + i);
@@ -138,8 +147,11 @@ partial class Qiyu
         GuidePart<Button>("Back").Visibility = step == 0 ? Visibility.Hidden : Visibility.Visible;
         GuidePart<Button>("Next").Visibility = last ? Visibility.Collapsed : Visibility.Visible;
         GuidePart<Button>("Done").Visibility = last ? Visibility.Visible : Visibility.Collapsed;
-        GuidePart<Button>("Enable").Visibility = last && !guideReview ? Visibility.Visible : Visibility.Collapsed;
-        GuideHint(step > 0 && !guideReview && Itop()
+        GuidePart<Button>("Enable").Visibility = last && !guideReview && !TrialWindow ? Visibility.Visible : Visibility.Collapsed;
+        if (TrialWindow && !guideReview)
+            GuideHint("进入试用后，点右上角的「备份与恢复」即可体验。");
+        else
+            GuideHint(step > 0 && !guideReview && Itop()
                     ? "检测到 iTop 正在运行。请先退出 iTop，再开启桌面模式。" : "");
         var primary = GuidePart<Button>(last ? "Done" : "Next");
         // Enter on the last page is always safe. Desktop mode requires an explicit choice.
@@ -203,7 +215,7 @@ partial class Qiyu
 
     void ChooseGuideDesktop()
     {
-        if (!GuideOpen || guideStep != 2 || guideReview || !NeedsGuide(cfg))
+        if (!GuideOpen || guideStep != 2 || guideReview || TrialWindow || !NeedsGuide(cfg))
             return;
         EnableDesk(true);
         if (!activeDesk)
@@ -228,8 +240,11 @@ partial class Qiyu
             cfg.guidePending = false;
             Save();
         }
+        MaintainDailyBackup(DateTime.Now);
         LayoutBoard();
-        if (!review && !activeDesk && !pendingSave)
+        if (!review && TrialWindow)
+            Tell("独立试用中。点击右上角「备份与恢复」即可开始。");
+        else if (!review && !activeDesk && !pendingSave)
             Tell("当前为预览模式。要隐藏原图标，请在右上角「设置」中开启「桌面模式」。");
     }
 }

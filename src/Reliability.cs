@@ -44,13 +44,19 @@ partial class Qiyu
         {
         }
     }
-    // The two configuration snapshots are never overwritten by a failed read.
     Config ReadConfig(string path)
+    {
+        return ParseConfig(RecoveryFiles.Read(path));
+    }
+    Config ParseConfig(byte[] bytes)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
                                                MaxCharactersInDocument = 4194304 };
-        using (var f = File.OpenRead(path)) using (var reader = XmlReader.Create(f, settings))
+        using (var f = new MemoryStream(bytes, false)) using (var reader = XmlReader.Create(f, settings))
         {
+            reader.MoveToContent();
+            if (reader.IsEmptyElement)
+                throw new InvalidDataException("布局中没有任何设置");
             var value = (Config)xml.Deserialize(reader);
             if (value == null)
                 throw new InvalidDataException("空配置");
@@ -74,45 +80,45 @@ partial class Qiyu
         }
     }
     bool recovered;
+
+    // A sharing violation, permission error or unavailable disk is not a corrupt layout.
+    // Propagate access errors to the recovery screen without queuing a write from a stale copy.
+    Config TryReadLayout(string path, string source, ref bool exists)
+    {
+        try { return ReadConfig(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (InvalidDataException e) { Log(source, e); }
+        catch (InvalidOperationException e) { Log(source, e); }
+        catch (XmlException e) { Log(source, e); }
+        exists = true;
+        return null;
+    }
+
     void LoadConfig()
     {
         Directory.CreateDirectory(dir);
-        // Scan() saves default pins before the first window is shown. Keep onboarding
-        // pending across an interrupted launch, independently from pin initialization.
+        bool hadLayout = false;
+        var primary = TryReadLayout(file, "ReadLayout", ref hadLayout);
+        if (primary != null)
+        {
+            cfg = primary;
+            return;
+        }
+        var spare = TryReadLayout(file + ".bak", "ReadBackup", ref hadLayout);
+        if (spare != null)
+        {
+            PreserveDamaged();
+            cfg = spare;
+            recovered = true;
+            Save();
+            if (pendingSave && vault != null)
+                throw new IOException("无法安全写入备用布局");
+            Tell("已从备份还原布局");
+            return;
+        }
+        // Pin initialization and completion of the three steps are separate milestones.
         cfg = new Config { guidePending = true };
-        if (File.Exists(file))
-        {
-            try
-            {
-                cfg = ReadConfig(file);
-                return;
-            }
-            catch (Exception e)
-            {
-                Log("ReadLayout", e);
-                try
-                {
-                    File.Copy(file, file + ".damaged." + DateTime.Now.Ticks);
-                }
-                catch
-                {
-                }
-            }
-        }
-        if (File.Exists(file + ".bak"))
-        {
-            try
-            {
-                cfg = ReadConfig(file + ".bak");
-                recovered = true;
-                Save();
-                Tell("已从备份还原布局");
-            }
-            catch (Exception e)
-            {
-                Log("ReadBackup", e);
-            }
-        }
+        RecoverMissingProfile(hadLayout);
     }
     bool pendingSave;
     DispatcherTimer later;
@@ -144,15 +150,9 @@ partial class Qiyu
             later.Stop();
         try
         {
-            using (var f = new FileStream(file + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                xml.Serialize(f, cfg);
-                f.Flush(true);
-            }
-            if (File.Exists(file))
-                File.Replace(file + ".tmp", file, recovered ? null : file + ".bak");
-            else
-                File.Move(file + ".tmp", file);
+            if (brokenLayout)
+                throw new InvalidOperationException("受损布局正在等待恢复");
+            RecoveryFiles.Commit(file, LayoutBytes(cfg), recovered ? null : file + ".bak");
             recovered = false;
             pendingSave = false;
             writeCount++;
@@ -426,7 +426,7 @@ partial class Qiyu
             return;
         dirty = false;
         Scan();
-        if (!setup && !focus && !GuideOpen)
+        if (!setup && !focus && !GuideOpen && !backupOpen)
             LayoutBoardPreservingSearch();
     }
     void LayoutBoardPreservingSearch()
@@ -453,6 +453,13 @@ partial class Qiyu
     {
         if (closing)
             return;
+        if (safeRequest != null && safeRequest.WaitOne(0))
+        {
+            if (!safeMode)
+                EnterSafeMode("已按你的请求暂停普通模式。");
+            if (!IsVisible)
+                Reveal();
+        }
         if (wake.WaitOne(0))
         {
 #if QA_ISOLATED
@@ -466,6 +473,9 @@ partial class Qiyu
         File.WriteAllText(Path.Combine(dir, "state.txt"),
                           hwnd + "|" + (helper == null ? 0 : helper.Id) + "|" + cfg.opacity);
 #endif
+        if (safeMode)
+            return;
+        MaintainDailyBackup(DateTime.Now);
         PollDesktopFiles();
         UpdateTime();
         Status();
@@ -532,7 +542,7 @@ partial class Qiyu
                 Log("StartCheck", e);
             }
         }
-        if (!cfg.autoDesk && !activeDesk)
+        if (TrialWindow || (!cfg.autoDesk && !activeDesk))
             return;
         if (DateTime.UtcNow >= checkAt)
         {
@@ -632,7 +642,7 @@ partial class Qiyu
     }
     void EnableDesk(bool interactive)
     {
-        if (activeDesk || test || preview)
+        if (activeDesk || test || preview || trialBuild || safeMode)
             return;
         if (Itop())
         {

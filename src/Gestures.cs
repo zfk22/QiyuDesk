@@ -177,13 +177,13 @@ partial class Qiyu
     bool DesktopGesture
     {
         get {
-            return cfg.doubleBlank && (activeDesk || padHandle != IntPtr.Zero);
+            return !safeMode && !TrialWindow && cfg.doubleBlank && (activeDesk || padHandle != IntPtr.Zero);
         }
     }
     bool UsableGesture
     {
         get {
-            return DesktopGesture && mouseReady && !GuideOpen && !closing && !locked && sectionDrag == null && IsEnabled;
+            return DesktopGesture && mouseReady && !GuideOpen && !backupOpen && !closing && !locked && sectionDrag == null && IsEnabled;
         }
     }
     void ConfigureGesture()

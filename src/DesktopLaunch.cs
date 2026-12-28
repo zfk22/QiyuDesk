@@ -78,7 +78,7 @@ partial class Qiyu
             return false;
         // No forwarding of arbitrary arguments, guard, test, preview or child invocations.
         foreach (var arg in args)
-            if (arg != "--startup" && arg != "--verify-start")
+            if (arg != "--startup" && arg != "--verify-start" && arg != "--safe-mode")
                 return false;
         return true;
     }
@@ -113,6 +113,8 @@ partial class Qiyu
                 argsForChild.Append(" --startup");
             if (checkStart)
                 argsForChild.Append(" --verify-start");
+            if (Array.IndexOf(args, "--safe-mode") >= 0)
+                argsForChild.Append(" --safe-mode");
             var start = new StartupInfo { size = Marshal.SizeOf(typeof(StartupInfo)) };
             ChildInfo child;
             if (!CreateProcessW(exe, argsForChild, IntPtr.Zero, IntPtr.Zero, false, CreateIndependentChild,

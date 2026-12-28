@@ -1,9 +1,12 @@
-﻿$ErrorActionPreference='Stop'
+﻿param([switch]$Recovery, [switch]$Trial, [switch]$FreshTrial)
+$ErrorActionPreference='Stop'
+if($FreshTrial){$Trial=$true}
+if($Trial){$Recovery=$true}
 $base=$PSScriptRoot
 $testDir=Join-Path $base ("isolated-"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testDir | Out-Null
 Get-ChildItem -LiteralPath $base -File | Where-Object {$_.Extension -in '.cs','.ico','.xaml' -or $_.Name -eq 'build.ps1'} | Copy-Item -Destination $testDir
-& (Join-Path $testDir 'build.ps1') -Isolated
+& (Join-Path $testDir 'build.ps1') -Isolated -Trial:$Trial
 Set-Location -LiteralPath $testDir
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
@@ -51,9 +54,9 @@ function Read-Arrangement {
  if(Test-Path -LiteralPath $result){return [IO.File]::ReadAllText($result)}
  return ''
 }
-function Start-TestProcess([switch]$Arrange){
+function Start-TestProcess([switch]$Arrange,[string]$Launch='--qa'){
  [IO.File]::WriteAllText($stateFile,"0|0|0")
- $extraArgs=if($Arrange){'--arrange-test'}else{'--qa'}
+ $extraArgs=if($Arrange){'--arrange-test'}else{$Launch}
  $script:current=Start-Process -FilePath $exe -ArgumentList $extraArgs -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
  Require-State 'app started' { (Read-TestState)[0] -ne '0' -and !$current.HasExited }
 }
@@ -141,9 +144,170 @@ function Test-FirstRun {
  Exit-TestProcess
  Require-State 'exit still restores icons on the second run' {Test-Visible $surf1}
 }
+function Test-FreshTrial {
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+ $vault=Join-Path $qa 'backups'
+ Start-TestProcess -Launch '--safe-mode'
+ Require-State 'cold safe launch does not scan the desktop, write an empty layout or arm an icon helper' {
+  (Get-GuideAction 'ResumeNormal') -and !(Test-Path -LiteralPath $layout) -and
+  (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0
+ }
+ Invoke-GuideAction 'ResumeNormal'
+ Require-State 'resume cannot skip initial onboarding or record an empty daily snapshot' {
+  (Get-GuideAction 'Next') -and !(Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Done') -and
+  @(Get-ChildItem -LiteralPath $vault -File -Filter '*.xml').Count -eq 0
+ }
+ Exit-TestProcess
+ Start-TestProcess
+ Require-State 'incomplete trial introduction reopens' {(Get-GuideAction 'Next') -and !(Get-GuideAction 'Done')}
+ Invoke-GuideAction 'Next'
+ Require-State 'trial second page does not enable desktop mode' {
+  (Get-GuideAction 'Next') -and (Get-GuideAction 'Back') -and !(Get-GuideAction 'Enable') -and !(Get-GuideAction 'Done')
+ }
+ Invoke-GuideAction 'Next'
+ Require-State 'last trial step offers window mode only' {
+  (Get-GuideAction 'Done') -and !(Get-GuideAction 'Enable') -and !(Get-GuideAction 'Next') -and
+  (Get-GuideAction 'Done').Current.Name -eq '进入独立试用'
+ }
+ Invoke-GuideAction 'Done'
+ Require-State 'first trial board makes one daily backup without touching desktop icons' {
+  (Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Done') -and
+  @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1 -and
+  (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.autoDesk -eq 'false'
+ }
+ Exit-TestProcess
+ Start-TestProcess
+ Require-State 'finished onboarding does not repeat on clean restart' {
+  (Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Next') -and
+  @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1 -and
+  (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0
+ }
+ Exit-TestProcess
+ if(Test-Path -LiteralPath (Join-Path $qa 'diagnostics.log')){throw 'Unexpected first run diagnostics'}
+ "Fresh trial checks completed in $testDir"
+}
+function Test-RecoveryFlow {
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+ $marker=Join-Path $qa 'run.state'
+ $vault=Join-Path $qa 'backups'
+ $sample=Join-Path $testDir 'sample-layout.xml'
+ $sampleData='<Config><initialized>true</initialized><autoDesk>true</autoDesk><compact>false</compact><opacity>63</opacity></Config>'
+ $seed=if($Trial){$sample}else{$layout}
+ [IO.File]::WriteAllText($seed,$sampleData)
+ function Read-RunMarker {try{return [IO.File]::ReadAllText($marker)}catch{return ''}}
+ function Test-NormalState {
+  if($Trial){return (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and (Get-GuideAction 'OpenRecovery')}
+  return !(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0
+ }
+ function Test-RecoveryState {
+  return (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and (Get-GuideAction 'ResumeNormal') -and
+         !(Get-GuideAction 'OpenRecovery') -and (Get-GuideAction 'QuitRecovery')
+ }
+ function Stop-TestAbnormally {
+  if($current.HasExited -or $current.Path -ne $exe -or $current.Id -ne (Get-Process -Id $current.Id).Id){
+   throw 'Only the live test executable is eligible'
+  }
+  $current.Kill()
+  Require-State 'only mock board ends and desktop is visible' {$current.HasExited -and (Test-Visible $surf1)}
+ }
+ Start-TestProcess
+ Require-State 'first boot records a running session' {(Read-RunMarker) -eq 'running|0' -and (Test-NormalState)}
+ Require-State 'first boot makes a daily backup and a program archive' {
+  @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1 -and
+  @(Get-ChildItem -LiteralPath $vault -File -Filter '*.exe.bak').Count -eq 1
+ }
+ if($Trial){
+  Require-State 'trial imports one copy with desktop mode disabled' {
+   ([xml][IO.File]::ReadAllText($layout)).Config.autoDesk -eq 'false' -and (Read-TestState)[2] -eq '63' -and
+   [IO.File]::ReadAllText($sample) -eq $sampleData
+  }
+  Invoke-GuideAction 'OpenRecovery'
+  Require-State 'trial toolbar opens recovery' {(Get-GuideAction 'BackupNow') -and (Get-GuideAction 'EnterSafety')}
+  Invoke-GuideAction 'BackupNow'
+  Require-State 'manual snapshot created' {@(Get-ChildItem -LiteralPath $vault -File -Filter 'manual_*.xml').Count -eq 1}
+  Invoke-GuideAction 'CloseRecovery'
+  Require-State 'trial returns to board' {Test-NormalState}
+ }
+ Exit-TestProcess
+ Require-State 'clean shutdown disarms journal' {(Read-RunMarker) -eq 'clean|0' -and (Test-Visible $surf1)}
+ $different=$sampleData.Replace('63','27')
+ if($Trial){$different=$different.Replace('<autoDesk>true','<autoDesk>false')}
+ [IO.File]::WriteAllText($layout,$different)
+ Start-TestProcess
+ Require-State 'relaunch uses local changes, preserving daily backup' {
+  (Test-NormalState) -and (Read-TestState)[2] -eq '27' -and
+  @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1
+ }
+ Stop-TestAbnormally
+ Start-TestProcess
+ Require-State 'one abnormal exit keeps normal mode with a warning' {
+  (Test-NormalState) -and (Read-RunMarker) -eq 'running|1'
+ }
+ if($Trial){
+  Invoke-GuideAction 'OpenRecovery'
+  Require-State 'interruption warning is accessible' {(Get-GuideAction 'RecoveryNotice')}
+  Invoke-GuideAction 'CloseRecovery'
+  Require-State 'warning does not block trial controls' {Test-NormalState}
+ }
+ Stop-TestAbnormally
+ Start-TestProcess -Launch '--startup'
+ Require-State 'two consecutive process losses boot directly into recovery even at login' {
+  (Read-RunMarker) -eq 'safe|2' -and (Test-RecoveryState) -and (Get-GuideAction 'RestorePoint0') -and
+  [QyTestHost]::IsWindowVisible([IntPtr][long](Read-TestState)[0])
+ }
+ Require-State 'safety preserves layout bytes until restore' {[IO.File]::ReadAllText($layout) -eq $different}
+ Invoke-GuideAction 'RestorePoint0'
+ Require-State 'single action restores old opacity while remaining in safe mode' {
+  (Test-RecoveryState) -and (Read-TestState)[2] -eq '63' -and (Get-GuideAction 'UndoRestore') -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.opacity -eq '63'
+ }
+ Invoke-GuideAction 'UndoRestore'
+ Require-State 'undo restores previous values without leaving safe mode' {
+  (Test-RecoveryState) -and (Read-TestState)[2] -eq '27' -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.opacity -eq '27'
+ }
+ Invoke-GuideAction 'QuitRecovery'
+ Require-State 'quit from safe mode keeps a paused marker' {$current.HasExited -and (Read-RunMarker) -like 'paused|*'}
+ Start-TestProcess
+ Require-State 'safe mode is sticky until explicit resume' {Test-RecoveryState}
+ Invoke-GuideAction 'ResumeNormal'
+ Require-State 'explicit resume reenables only eligible desktop services' {(Test-NormalState) -and (Read-RunMarker) -like 'running|*'}
+ $extra=Start-Process -FilePath $exe -ArgumentList '--safe-mode' -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
+ Require-State 'a second launch can request recovery on the original window' {
+  $extra.HasExited -and $extra.ExitCode -eq 0 -and (Test-RecoveryState) -and (Read-RunMarker) -like 'safe|*'
+ }
+ Invoke-GuideAction 'ResumeNormal'
+ Require-State 'second explicit resume succeeds' {Test-NormalState}
+ if($Trial){
+  Invoke-GuideAction 'OpenRecovery'
+  Require-State 'manual safety entry is visible' {Get-GuideAction 'EnterSafety'}
+  Invoke-GuideAction 'EnterSafety'
+  Require-State 'safety control pauses trial without icon changes' {Test-RecoveryState}
+  Invoke-GuideAction 'ResumeNormal'
+  Require-State 'manual safety can be cleared' {Test-NormalState}
+ }
+ Exit-TestProcess
+ Require-State 'normal exit clears the failure count' {(Read-RunMarker) -eq 'clean|0' -and (Test-Visible $surf1)}
+ Start-TestProcess -Launch '--safe-mode'
+ Require-State 'manual startup bypasses normal board' {(Read-RunMarker) -eq 'safe|0' -and (Test-RecoveryState)}
+ Invoke-GuideAction 'ResumeNormal'
+ Require-State 'recover after manual startup' {Test-NormalState}
+ Exit-TestProcess
+ Require-State 'normal exit leaves desktop visible' {Test-Visible $surf1}
+ if($Trial){
+  Require-State 'trial never mutates source or enables overlay' {
+   [IO.File]::ReadAllText($sample) -eq $sampleData -and ([xml][IO.File]::ReadAllText($layout)).Config.autoDesk -eq 'false'
+  }
+ }
+ if(Test-Path -LiteralPath (Join-Path $qa 'diagnostics.log')){throw 'Unexpected recovery diagnostics'}
+ "Recovery tests completed in $testDir"
+}
 $surf1=New-TestSurface
 $surf2=$null
 try{
+ if($FreshTrial){Test-FreshTrial;return}
+ if($Recovery){Test-RecoveryFlow;return}
  Test-FirstRun
  '<Config><initialized>true</initialized><autoDesk>true</autoDesk><compact>false</compact><opacity>63</opacity></Config>' | Set-Content -LiteralPath $layout -Encoding utf8
  [IO.File]::WriteAllText($map,'0')

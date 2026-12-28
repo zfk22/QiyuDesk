@@ -564,7 +564,7 @@ partial class Qiyu
     {
         if (status == null)
             return;
-        string str = (activeDesk ? "桌面模式" : "预览模式") + "   ·   " + items.Count + " 项";
+        string str = (TrialWindow ? "独立试用" : activeDesk ? "桌面模式" : "预览模式") + "   ·   " + items.Count + " 项";
         if (status.Text != str)
             status.Text = str;
         bool fresh = DateTime.Now < expiry;
@@ -661,7 +661,7 @@ partial class Qiyu
     void LayoutBoard()
     {
         FinishTransition();
-        UiMotion.UserEnabled = cfg.animate && !motionFault;
+        UiMotion.UserEnabled = cfg.animate && !motionFault && !safeMode;
         ClearSectionViews();
         QueueFrost();
         ClearSelection();
@@ -685,6 +685,15 @@ partial class Qiyu
         samplePattern = null;
         quickText = settingText = null;
         sample = null;
+        if (TrialWindow)
+            Background = B(cfg.light ? "#DCE6EF" : "#10232E");
+        if (backupOpen)
+        {
+            body.Children.Clear();
+            root.Margin = new Thickness(8);
+            RenderRecovery();
+            return;
+        }
         if (GuideOpen)
         {
             // No toolbar, dock or duplicate file targets until a mode is chosen.
@@ -815,6 +824,11 @@ partial class Qiyu
                 search.Focus();
         };
         var tools = Row();
+        if (TrialWindow && Width >= 710)
+        {
+            tools.Children.Add(RecoveryButton("OpenRecovery", "备份与恢复", OpenRecovery, false, true));
+            tools.Children.Add(VRule());
+        }
         if (Width >= 1000)
         {
             var adj = Row();
@@ -847,7 +861,7 @@ partial class Qiyu
             else
                 Settings();
         }, "偏好设置 · Ctrl + ,", true));
-        tools.Children.Add(Btn("\uE921", HidePanel, "收起到托盘 · Esc", true));
+        tools.Children.Add(Btn("\uE921", HidePanel, TrialWindow ? "最小化 · Esc" : "收起到托盘 · Esc", true));
         var tc = Chrome(tools, 0, 17);
         tc.Padding = new Thickness(Width >= 1190 ? 15 : 9, 0, 7, 0);
         tc.HorizontalAlignment = HorizontalAlignment.Right;
@@ -874,7 +888,7 @@ partial class Qiyu
             foot.Children.Add(status);
             if (Width > 900)
                 foot.Children.Add(
-                    T("     ·     " + (hot ? "Ctrl + Alt + 空格   唤起" : "双击托盘唤起") +
+                    T("     ·     " + (TrialWindow ? "数据与正式版分开保存" : hot ? "Ctrl + Alt + 空格   唤起" : "双击托盘唤起") +
                           (cfg.doubleBlank && mouseReady ? "     ·     双击空白处隐藏或唤出     ·     F6   布局"
                                                          : "     ·     F6   布局     ·     F8   留白"),
                       11.5, muted));

@@ -18,6 +18,8 @@ Thumbs.db
 
 # Local settings, shortcuts, test output and screen captures
 layout*.xml*
+run.state
+backups/
 last-start.txt
 *.lnk
 *.url
@@ -36,6 +38,7 @@ qa-config/
 !docs/images/resize-guides.png
 !docs/images/qiyu-bird.png
 !docs/images/qiyu-icons-1.9.1.png
+!docs/images/first-run-1.10.0.png
 
 # Credentials and signing keys
 .env*

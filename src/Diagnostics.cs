@@ -698,6 +698,13 @@ partial class Qiyu
             DispatcherPriority.ApplicationIdle, new Action(delegate {
                 try
                 {
+                    if (Environment.GetCommandLineArgs().Contains("--recovery-only"))
+                    {
+                        CheckRecovery();
+                        File.WriteAllLines("pass.log", results.ToArray());
+                        Close();
+                        return;
+                    }
                     if (Environment.GetCommandLineArgs().Contains("--first-run-only"))
                     {
                         CheckFirstRun();

@@ -349,7 +349,7 @@ partial class Qiyu
     bool ShowFrost
     {
         get {
-            return !closing && IsVisible && !gestureHidden && WindowState != WindowState.Minimized &&
+            return !closing && !safeMode && !TrialWindow && IsVisible && !gestureHidden && WindowState != WindowState.Minimized &&
                    cfg.frost > 0 && cfg.opacity > 0 && hwnd != IntPtr.Zero;
         }
     }
