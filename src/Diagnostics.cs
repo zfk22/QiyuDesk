@@ -698,6 +698,13 @@ partial class Qiyu
             DispatcherPriority.ApplicationIdle, new Action(delegate {
                 try
                 {
+                    if (Environment.GetCommandLineArgs().Contains("--first-run-only"))
+                    {
+                        CheckFirstRun();
+                        File.WriteAllLines("pass.log", results.ToArray());
+                        Close();
+                        return;
+                    }
                     if (Environment.GetCommandLineArgs().Contains("--tray-only"))
                     {
                         CheckTrayIcons();

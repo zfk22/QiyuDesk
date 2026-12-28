@@ -183,7 +183,7 @@ partial class Qiyu
     bool UsableGesture
     {
         get {
-            return DesktopGesture && mouseReady && !closing && !locked && sectionDrag == null && IsEnabled;
+            return DesktopGesture && mouseReady && !GuideOpen && !closing && !locked && sectionDrag == null && IsEnabled;
         }
     }
     void ConfigureGesture()

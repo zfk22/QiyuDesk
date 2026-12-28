@@ -685,6 +685,14 @@ partial class Qiyu
         samplePattern = null;
         quickText = settingText = null;
         sample = null;
+        if (GuideOpen)
+        {
+            // No toolbar, dock or duplicate file targets until a mode is chosen.
+            body.Children.Clear();
+            root.Margin = new Thickness(8);
+            root.Children.Add(guideFrame);
+            return;
+        }
         double margin = Width >= 1250 ? Width * .032 : Math.Max(5, Width * .017);
         root.Margin = new Thickness(margin, Math.Max(5, Height * .022), margin, Math.Max(4, Height * .012));
         if (focus)

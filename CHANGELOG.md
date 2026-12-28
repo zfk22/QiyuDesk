@@ -4,6 +4,15 @@
 
 未找到可独立核验的 1.1 源码快照，版本从 1.0.0 接到 1.2.0。相邻标签的差异包含这段时间内保留下来的全部变更。
 
+## v1.10.0 · 首次使用引导（本地试用版）
+
+2026-12-28 · [三步实机图](docs/images/first-run-1.10.0.png)
+
+- 新用户先看到预览模式、桌面模式和安全退出三步说明。示例使用同名文件夹对照两层图标。进入预览前不显示分类栏，只有明确选择桌面模式才会隐藏原图标。
+- 首次引导前两步不提供跳过按钮，按 `Esc` 返回上一步。打开托盘设置不会跳过引导，中途退出程序后再次打开仍能看到引导。系统桌面未就绪或 iTop 仍在运行时，可以留在最后一步重试，也可以先预览。
+- 已有配置及旧版备份不会触发首次引导。从「偏好设置」底部的「使用引导」可以重看，不改变模式、布局和自启。
+- 引导适配深浅主题、小屏、键盘和关闭动效的偏好。增加引导专项检查及隔离桌面上的跨进程验证。
+
 ## [v1.9.1 · 栖枝雀图标](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.1)
 
 2026-12-24 · [查看源码](https://github.com/zfk22/QiyuDesk/tree/v1.9.1/src) · [下载便携包](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/QiyuDesk-1.9.1-Windows-x64.zip) · [与 v1.9.0 比较](https://github.com/zfk22/QiyuDesk/compare/v1.9.0...v1.9.1) · [SHA-256](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/SHA256SUMS.txt) · [图标对照](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/QiyuDesk-1.9.1-icons.png)

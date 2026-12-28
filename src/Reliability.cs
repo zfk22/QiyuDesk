@@ -77,7 +77,9 @@ partial class Qiyu
     void LoadConfig()
     {
         Directory.CreateDirectory(dir);
-        cfg = new Config();
+        // Scan() saves default pins before the first window is shown. Keep onboarding
+        // pending across an interrupted launch, independently from pin initialization.
+        cfg = new Config { guidePending = true };
         if (File.Exists(file))
         {
             try
@@ -424,7 +426,7 @@ partial class Qiyu
             return;
         dirty = false;
         Scan();
-        if (!setup && !focus)
+        if (!setup && !focus && !GuideOpen)
             LayoutBoardPreservingSearch();
     }
     void LayoutBoardPreservingSearch()
@@ -635,7 +637,9 @@ partial class Qiyu
         if (Itop())
         {
             checkAt = DateTime.UtcNow.AddSeconds(10);
-            if (interactive)
+            if (interactive && GuideOpen)
+                Tell("请先从托盘退出 iTop，再试一次。你也可以先预览。");
+            else if (interactive)
                 MessageBox.Show(this, "请从任务栏托盘退出 iTop 后再启用桌面模式。Wallpaper Engine 可以保持运行。",
                                 "栖屿桌面");
             return;
@@ -684,6 +688,7 @@ partial class Qiyu
         if (!cfg.autoDesk)
         {
             cfg.autoDesk = true;
+            cfg.guidePending = false;
             Save();
         }
         if (interactive)

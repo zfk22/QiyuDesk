@@ -64,10 +64,88 @@ function Exit-TestProcess{
  Require-State 'clean shutdown' {$current.HasExited -and $current.ExitCode -eq 0}
 }
 function Test-Visible($surface){return [QyTestHost]::IsWindowVisible($surface.Handle)}
-'<Config><initialized>true</initialized><autoDesk>true</autoDesk><compact>false</compact><opacity>63</opacity></Config>' | Set-Content -LiteralPath $layout -Encoding utf8
+# Exercise the off-screen isolated WPF controls. No real mouse, hotkeys or Explorer icons.
+function Get-GuideAction([string]$name){
+ $h=[IntPtr][long](Read-TestState)[0]
+ if($h -eq [IntPtr]::Zero -or !$current -or $current.HasExited){return}
+ $panel=[System.Windows.Automation.AutomationElement]::FromHandle($h)
+ if(!$panel -or $panel.Current.ProcessId -ne $current.Id){return}
+ $byId=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty,$name)
+ $match=$panel.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$byId)
+ # WPF retains peers for Visibility.Hidden and Visibility.Collapsed.
+ if($match -and !$match.Current.IsOffscreen){return $match}
+}
+function Invoke-GuideAction([string]$name){
+ $control=Get-GuideAction $name
+ if(!$control){throw "Missing guide control $name"}
+ $control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Test-FirstRun {
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+ Start-TestProcess
+ Require-State 'new user sees guide before any overlay or guard' {
+  (Get-GuideAction 'Next') -and !(Get-GuideAction 'Enable') -and !(Get-GuideAction 'Back') -and
+  !(Get-GuideAction 'Done') -and !(Get-GuideAction 'ReturnToSettings') -and
+  ([int](Read-TestState)[1] -eq 0) -and (Test-Visible $surf1)
+ }
+ Exit-TestProcess
+ Start-TestProcess
+ Require-State 'interrupted onboarding reopens safely' { (Get-GuideAction 'Next') -and (Test-Visible $surf1) }
+ $pending=[IO.File]::ReadAllBytes($layout)
+ Invoke-GuideAction 'Next'
+ Require-State 'no early preview or settings shortcut on the second page' {
+  (Get-GuideAction 'Back') -and (Get-GuideAction 'Next') -and !(Get-GuideAction 'Done') -and
+  !(Get-GuideAction 'ReturnToSettings') -and !(Get-GuideAction 'Enable') -and (Test-Visible $surf1)
+ }
+ Invoke-GuideAction 'Next'
+ Require-State 'preview and desktop choice appear together on the final page' {
+  (Get-GuideAction 'Done') -and (Get-GuideAction 'Enable') -and (Test-Visible $surf1)
+ }
+ Invoke-GuideAction 'Done'
+ Require-State 'explicit preview choice opens the board without starting a guard' {
+  !(Get-GuideAction 'Next') -and (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.guidePending -ne 'true'
+ }
+ Exit-TestProcess
+ Start-TestProcess
+ Require-State 'preview relaunch does not repeat the guide' {
+  !(Get-GuideAction 'Next') -and [int](Read-TestState)[1] -eq 0 -and (Test-Visible $surf1)
+ }
+ Exit-TestProcess
+ # Replay the interrupted profile to test the other path.
+ [IO.File]::WriteAllBytes($layout,$pending)
+ Start-TestProcess
+ Invoke-GuideAction 'Next'
+ Require-State 'second step keeps original icons' { (Get-GuideAction 'Back') -and (Test-Visible $surf1) }
+ Invoke-GuideAction 'Next'
+ Require-State 'only final step offers desktop mode' { (Get-GuideAction 'Enable') -and (Test-Visible $surf1) }
+ [IO.File]::WriteAllText($map,'0')
+ Invoke-GuideAction 'Enable'
+ Require-State 'unavailable shell shows feedback and keeps the choice pending' {
+  (Get-GuideAction 'Hint') -and (Get-GuideAction 'Done') -and (Test-Visible $surf1) -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.guidePending -eq 'true'
+ }
+ [IO.File]::WriteAllText($map,$surf1.Handle.ToInt64().ToString())
+ Invoke-GuideAction 'Enable'
+ Require-State 'explicit desktop choice hides mock icons under guard and saves the mode' {
+  !(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0 -and !(Get-GuideAction 'Enable') -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.autoDesk -eq 'true' -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.guidePending -ne 'true'
+ }
+ Exit-TestProcess
+ Require-State 'leaving the new desktop restores mock icons' {Test-Visible $surf1}
+ Start-TestProcess
+ Require-State 'next launch goes directly to desktop mode' {
+  !(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0 -and !(Get-GuideAction 'Next')
+ }
+ Exit-TestProcess
+ Require-State 'exit still restores icons on the second run' {Test-Visible $surf1}
+}
 $surf1=New-TestSurface
 $surf2=$null
 try{
+ Test-FirstRun
+ '<Config><initialized>true</initialized><autoDesk>true</autoDesk><compact>false</compact><opacity>63</opacity></Config>' | Set-Content -LiteralPath $layout -Encoding utf8
  [IO.File]::WriteAllText($map,'0')
  [IO.File]::WriteAllText($stateFile,'0|0|0')
  $current=Start-Process -FilePath $exe -ArgumentList '--startup' -WorkingDirectory $testDir -WindowStyle Hidden -PassThru

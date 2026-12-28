@@ -276,9 +276,10 @@ partial class Qiyu
                                           Margin = new Thickness(12, 4, 0, 0), FontSize = 12,
                                           VerticalAlignment = VerticalAlignment.Center, Foreground = muted });
         Add(all, head, Dock.Top);
-        var lower = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var lower = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) };
         Add(lower, SelectButton("完成", true, delegate { FocusMode(false); }), Dock.Right);
         Add(lower, Btn("退出栖屿", ExitFromMenu), Dock.Left);
+        Add(lower, Btn("使用引导", delegate { BeginGuide(true); }, "重看三步引导，不会更改桌面模式"), Dock.Left);
         Add(lower, Btn("打开配置目录", delegate { Explore(dir, false); }), Dock.Left);
         Add(all, lower, Dock.Bottom);
         Action<string, FrameworkElement> lineItem = (title, ctl) =>

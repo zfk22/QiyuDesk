@@ -19,7 +19,7 @@ using Path = System.IO.Path;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
-[assembly:System.Reflection.AssemblyVersion("1.9.1.0")]
+[assembly:System.Reflection.AssemblyVersion("1.10.0.0")]
 public class Item
 {
     public string path, name, group, auto, initials;
@@ -43,6 +43,9 @@ public class Config
     public List<Rule> rules = new List<Rule>();
     public bool compact = true, showCodex = true, doubleBlank = true, animate = true;
     public bool autoDesk, light, single, initialized;
+    // Missing in older layouts, which must never be treated as new installs.
+    [System.ComponentModel.DefaultValue(false)]
+    public bool guidePending;
     [System.ComponentModel.DefaultValue(true)]
     public bool readingLight = true;
     public int opacity = 86, frost = 30;
@@ -342,7 +345,7 @@ partial class Qiyu : Window
         Fit();
         Content = root;
         Palette();
-        if (cfg.autoDesk && !preview && !test)
+        if ((cfg.autoDesk || startup) && !preview && !test)
             ShowActivated = false;
         if (preview)
         {
@@ -412,7 +415,10 @@ partial class Qiyu : Window
                 if (cfg.autoDesk)
                     EnableDesk(false);
             }
-            LayoutBoard();
+            if (!test && !preview && NeedsGuide(cfg))
+                BeginGuide(false);
+            else
+                LayoutBoard();
             if (test)
             {
                 RunTests();
@@ -429,8 +435,8 @@ partial class Qiyu : Window
                 HidePanel();
                 waitingForShell = cfg.autoDesk;
             }
-            else if (Itop() && !startup)
-                Welcome();
+            else if (!startup && !GuideOpen && Itop())
+                Tell("检测到 iTop。请先退出 iTop，再开启桌面模式。");
 #if QA_ISOLATED
             tray.Visible = false;
 #endif
@@ -588,8 +594,11 @@ partial class Qiyu : Window
             else
             {
                 Reveal();
-                search.Focus();
-                search.SelectAll();
+                if (search != null)
+                {
+                    search.Focus();
+                    search.SelectAll();
+                }
             }
         }
         return IntPtr.Zero;
@@ -637,7 +646,8 @@ partial class Qiyu : Window
         Show();
         if (!Activate())
             requestedFront = false;
-        FocusMode(false);
+        if (!GuideOpen)
+            FocusMode(false);
     }
     void SwitchView()
     {
@@ -663,6 +673,11 @@ partial class Qiyu : Window
     }
     void Keys(object o, KeyEventArgs e)
     {
+        if (GuideOpen)
+        {
+            GuideKeys(e);
+            return;
+        }
         if (dragItem != null)
         {
             if (e.Key == Key.Escape)
@@ -746,6 +761,8 @@ partial class Qiyu : Window
     Border dock;
     void Draw()
     {
+        if (GuideOpen)
+            return;
         FinishTransition();
         ClearSectionViews();
         QueueFrost();
@@ -987,38 +1004,16 @@ partial class Qiyu : Window
         return b;
     }
 
-    void Welcome()
-    {
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(T("栖屿桌面", 25, ink, true));
-        var note = T("已为你整理 " + items.Count + " 个桌面项目。文件都留在原位。", 15, accent);
-        note.Margin = new Thickness(0, 12, 0, 10);
-        stack.Children.Add(note);
-        var guide = T("检测到 iTop 正在运行，当前仅预览分区。\n想让壁纸露出来，请先从托盘退出 " +
-                          "iTop，再点右上角齿轮，启用桌面模式。Wallpaper Engine 可以一直开着。",
-                      14, muted);
-        guide.TextWrapping = TextWrapping.Wrap;
-        guide.LineHeight = 25;
-        stack.Children.Add(guide);
-        var actions = Row();
-        actions.Margin = new Thickness(0, 16, 0, 0);
-        actions.Children.Add(Btn("先看分区  →", delegate {
-            cfg.compact = false;
-            FocusMode(false);
-        }));
-        actions.Children.Add(Btn("紧凑视图", delegate {
-            cfg.compact = true;
-            FocusMode(false);
-        }));
-        actions.Children.Add(Btn("打开设置", Settings));
-        stack.Children.Add(actions);
-        var shell = Card(stack, 28);
-        shell.MaxWidth = 480;
-        shell.VerticalAlignment = VerticalAlignment.Center;
-        Put(body, shell, 0);
-    }
     void Settings()
     {
+        if (GuideOpen)
+        {
+            if (guideReview)
+                FinishGuide();
+            else
+                GuideHint("请先完成三步引导并选择模式，再打开设置。");
+            return;
+        }
         enteringPreferences = true;
         if (!managing)
             preferencesOffset = 0;
