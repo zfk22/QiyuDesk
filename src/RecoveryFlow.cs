@@ -22,7 +22,6 @@ partial class Qiyu
     bool safeMode, backupOpen, brokenLayout, profileBlocked, savingRecovery, trialImport;
     string safetyReason = "", vaultWarning = "", recoveryMessage = "";
     DateTime nextBackupCheck = DateTime.MinValue, backedUpDate = DateTime.MinValue;
-    bool returnToOptions;
     LayoutBackup undoRestore;
 
     static void BeginProtectedSession(bool request)
@@ -325,45 +324,31 @@ partial class Qiyu
 
     void OpenRecovery()
     {
-        if (closing || savingRecovery || locked || sectionDrag != null || dragItem != null)
+        if (!setup || managing || GuideOpen || backupOpen || safeMode || closing || savingRecovery ||
+            locked || sectionDrag != null || dragItem != null)
             return;
-        if (GuideOpen)
-        {
-            GuideHint("请先完成引导，再打开备份与恢复。");
-            return;
-        }
         if (vault == null)
             vault = new BackupVault(dir, BuildNumber, ParseConfig);
-        if (!backupOpen)
-        {
-            returnToOptions = setup && !managing;
-            ClearTrialTip();
-            FlushChanges();
-            // External changes to the backup directory must not leave a stale "ready" indicator.
-            backedUpDate = DateTime.MinValue;
-            MaintainDailyBackup(DateTime.Now);
-            FinishTransition();
-            ClearGestureState();
-            recoveryMessage = "";
-            recoveryPage = 0;
-            recoveryError = false;
-            backupOpen = true;
-        }
+        FlushChanges();
+        // External changes to the backup directory must not leave a stale "ready" indicator.
+        backedUpDate = DateTime.MinValue;
+        MaintainDailyBackup(DateTime.Now);
+        FinishTransition();
+        ClearGestureState();
+        recoveryMessage = "";
+        recoveryPage = 0;
+        recoveryError = false;
+        backupOpen = true;
         LayoutBoard();
     }
 
     void CloseRecovery()
     {
-        if (safeMode || savingRecovery)
+        if (!backupOpen || safeMode || savingRecovery)
             return;
         backupOpen = false;
-        if (returnToOptions)
-        {
-            setup = true;
-            LayoutBoard();
-        }
-        else
-            FocusMode(false);
+        setup = true;
+        LayoutBoard();
     }
 
     void ManualBackup()
@@ -443,7 +428,7 @@ partial class Qiyu
             backupOpen = false;
             Scan();
             LayoutBoard();
-            Tell(result + (previous == null ? "" : "。可在「备份与恢复」撤回。"));
+            Tell(result + (previous == null ? "" : "。可在设置的「备份与恢复」中撤回。"));
         }
         return true;
     }

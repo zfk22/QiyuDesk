@@ -20,6 +20,8 @@ using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Windows.Media.Effects;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using ShapePath = System.Windows.Shapes.Path;
 
 // Dark mode reuses shaped glyphs for a small shadow on busy wallpapers.
@@ -493,13 +495,46 @@ partial class Qiyu
             }
         };
     }
-    Border Btn(string label, Action click, string tip = "", bool icon = false, double w = 0)
+    // Expose the same navigation actions to keyboard users and Windows UI Automation
+    // without replacing the custom hover, press and focus visuals.
+    sealed class NavigationAction : Border
+    {
+        internal Action Activate;
+        protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+
+        sealed class Peer : FrameworkElementAutomationPeer, IInvokeProvider
+        {
+            internal Peer(NavigationAction owner) : base(owner) { }
+            protected override string GetClassNameCore() { return "Button"; }
+            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Button; }
+            public override object GetPattern(PatternInterface pattern)
+            {
+                return pattern == PatternInterface.Invoke ? this : base.GetPattern(pattern);
+            }
+            public void Invoke()
+            {
+                var button = (NavigationAction)Owner;
+                if (!button.IsEnabled)
+                    throw new ElementNotEnabledException();
+                button.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate {
+                    if (button.IsVisible && button.IsEnabled)
+                        button.Activate();
+                }));
+            }
+        }
+    }
+    Border Btn(string label, Action click, string tip = "", bool icon = false, double w = 0, string navigation = null)
     {
         var t = icon ? Symbol(label, 16) : T(label, 13);
         t.HorizontalAlignment = HorizontalAlignment.Center;
-        var b = new Border { Background = Brushes.Transparent, Child = t, CornerRadius = new CornerRadius(9),
-                             Padding = new Thickness(icon ? 7 : 10, 7, icon ? 7 : 10, 7),
-                             VerticalAlignment = VerticalAlignment.Center };
+        Border b = navigation == null ? new Border() : new NavigationAction { Activate = click };
+        if (navigation != null)
+            AutomationProperties.SetAutomationId(b, navigation);
+        b.Background = Brushes.Transparent;
+        b.Child = t;
+        b.CornerRadius = new CornerRadius(9);
+        b.Padding = new Thickness(icon ? 7 : 10, 7, icon ? 7 : 10, 7);
+        b.VerticalAlignment = VerticalAlignment.Center;
         if (w > 0)
             b.Width = w;
         else if (icon)
@@ -824,11 +859,6 @@ partial class Qiyu
                 search.Focus();
         };
         var tools = Row();
-        if (TrialWindow && Width >= 710)
-        {
-            tools.Children.Add(RecoveryButton("OpenRecovery", "备份与恢复", OpenRecovery, false, true));
-            tools.Children.Add(VRule());
-        }
         if (Width >= 1000)
         {
             var adj = Row();
@@ -860,7 +890,7 @@ partial class Qiyu
                 FocusMode(false);
             else
                 Settings();
-        }, "偏好设置 · Ctrl + ,", true));
+        }, "偏好设置 · Ctrl + ,", true, navigation: "OpenSettings"));
         tools.Children.Add(Btn("\uE921", HidePanel, TrialWindow ? "最小化 · Esc" : "收起到托盘 · Esc", true));
         var tc = Chrome(tools, 0, 17);
         tc.Padding = new Thickness(Width >= 1190 ? 15 : 9, 0, 7, 0);

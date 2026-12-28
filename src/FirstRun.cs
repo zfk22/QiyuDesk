@@ -148,11 +148,8 @@ partial class Qiyu
         GuidePart<Button>("Next").Visibility = last ? Visibility.Collapsed : Visibility.Visible;
         GuidePart<Button>("Done").Visibility = last ? Visibility.Visible : Visibility.Collapsed;
         GuidePart<Button>("Enable").Visibility = last && !guideReview && !TrialWindow ? Visibility.Visible : Visibility.Collapsed;
-        if (TrialWindow && !guideReview)
-            GuideHint("进入试用后，点右上角的「备份与恢复」即可体验。");
-        else
-            GuideHint(step > 0 && !guideReview && Itop()
-                    ? "检测到 iTop 正在运行。请先退出 iTop，再开启桌面模式。" : "");
+        GuideHint(!TrialWindow && step > 0 && !guideReview && Itop()
+                  ? "检测到 iTop 正在运行。请先退出 iTop，再开启桌面模式。" : "");
         var primary = GuidePart<Button>(last ? "Done" : "Next");
         // Enter on the last page is always safe. Desktop mode requires an explicit choice.
         GuidePart<Button>("Next").IsDefault = !last;
@@ -242,9 +239,7 @@ partial class Qiyu
         }
         MaintainDailyBackup(DateTime.Now);
         LayoutBoard();
-        if (!review && TrialWindow)
-            Tell("独立试用中。点击右上角「备份与恢复」即可开始。");
-        else if (!review && !activeDesk && !pendingSave)
+        if (!review && !TrialWindow && !activeDesk && !pendingSave)
             Tell("当前为预览模式。要隐藏原图标，请在右上角「设置」中开启「桌面模式」。");
     }
 }

@@ -53,7 +53,7 @@ partial class Qiyu
                 e.Handled = true;
         };
         control.Click += delegate {
-            if ((backupOpen || id == "OpenRecovery") && control.IsVisible && control.IsEnabled && !closing)
+            if (backupOpen && control.IsVisible && control.IsEnabled && !closing)
                 run();
         };
         return control;
@@ -156,7 +156,7 @@ partial class Qiyu
         var all = new StackPanel { Width = 550 };
         var header = new DockPanel();
         var close = safeMode ? RecoveryButton("QuitRecovery", "退出栖屿", ExitFromMenu, false, true) :
-                               RecoveryButton("CloseRecovery", returnToOptions ? "返回设置" : "完成", CloseRecovery, false, true);
+                               RecoveryButton("CloseRecovery", "返回设置", CloseRecovery, false, true);
         Add(header, close, Dock.Right);
         header.Children.Add(T(safeMode ? "安全模式" : "备份与恢复", 24, RecoveryInk, true));
         all.Children.Add(header);

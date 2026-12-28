@@ -280,7 +280,8 @@ partial class Qiyu
         Add(lower, SelectButton("完成", true, delegate { FocusMode(false); }), Dock.Right);
         Add(lower, Btn("退出栖屿", ExitFromMenu), Dock.Left);
         Add(lower, Btn("使用引导", delegate { BeginGuide(true); }, "重看三步引导，不会更改桌面模式"), Dock.Left);
-        Add(lower, Btn("备份与恢复", OpenRecovery, "备份布局、恢复历史版本或进入安全模式"), Dock.Left);
+        Add(lower, Btn("备份与恢复", OpenRecovery, "备份布局、恢复历史版本或进入安全模式",
+                       navigation: "OpenRecovery"), Dock.Left);
         Add(all, lower, Dock.Bottom);
         Action<string, FrameworkElement> lineItem = (title, ctl) =>
         {

@@ -20,7 +20,7 @@ using Microsoft.Win32;
 using System.Runtime.InteropServices;
 #if QIYU_TRIAL
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面试用版")]
-[assembly:System.Reflection.AssemblyFileVersion("1.11.0.1")]
+[assembly:System.Reflection.AssemblyFileVersion("1.11.0.2")]
 [assembly:System.Reflection.AssemblyProduct("栖屿桌面 · 独立试用")]
 #else
 [assembly:System.Reflection.AssemblyTitle("栖屿桌面")]
@@ -438,7 +438,6 @@ partial class Qiyu : Window
                     Reveal();
                     Settings();
                 });
-                m.Items.Add("备份与恢复", null, delegate { Reveal(); OpenRecovery(); });
                 m.Items.Add("恢复原桌面", null, delegate {
                     if (safeMode)
                         Reveal();

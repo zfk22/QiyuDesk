@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -168,7 +169,7 @@ partial class Qiyu
         string mode = cfg.light ? "light" : "dark";
         Check(mode + " header contains only its title and action above the status card",
               labels.Where(t => center(t) < center(automatic) - 20)
-                    .All(t => t == title || t.Text == "完成" || t.Text == "返回设置"));
+                    .All(t => t == title || t.Text == "返回设置"));
         Check(mode + " ready state is one centered row with an actionable button",
               Math.Abs(center(automatic) - center(action)) < 2 && action.IsEnabled &&
               labels.Where(t => Math.Abs(center(t) - center(automatic)) < 30)
@@ -210,6 +211,20 @@ partial class Qiyu
         ResetViewState();
     }
 
+    NavigationAction NavigationControl(string id)
+    {
+        root.UpdateLayout();
+        return TextTree(root).OfType<NavigationAction>().SingleOrDefault(b => b.IsVisible &&
+               AutomationProperties.GetAutomationId(b) == id);
+    }
+
+    void VisitBackups()
+    {
+        if (!setup)
+            Settings();
+        OpenRecovery();
+    }
+
     void CheckRecoveryUI(string folder)
     {
         UseRecoveryTestProfile(folder);
@@ -237,7 +252,18 @@ partial class Qiyu
         cfg.sections[0].expanded = new SectionBounds { x = .12, y = .23, w = .41, h = .37 };
         cfg.sections[1].removed = true;
         Save();
+        Scan();
+        LayoutBoard();
         OpenRecovery();
+        Check("no recovery control or direct navigation from the desktop",
+              NavigationControl("OpenRecovery") == null && !backupOpen &&
+              !TextTree(root).OfType<TextBlock>().Any(t => t.Text == "备份与恢复"));
+        Check("gear opens settings and exposes one backup action",
+              GuideKey(NavigationControl("OpenSettings"), Key.Enter, Keyboard.KeyDownEvent) &&
+              setup && NavigationControl("OpenRecovery") != null);
+        Check("keyboard activates the settings backup action",
+              GuideKey(NavigationControl("OpenRecovery"), Key.Space, Keyboard.KeyDownEvent) &&
+              backupOpen && (string)RecoveryControl("CloseRecovery").Content == "返回设置");
         Check("full backup panel replaces all active file targets", backupOpen && root.Children.Count == 1 &&
               views.Count == 0 && dock == null && search == null && RecoveryControl("BackupNow").IsEnabled);
         CheckRecoverySummary();
@@ -246,11 +272,14 @@ partial class Qiyu
         var selected = vault.List().First();
         Check("manual button captures current layout", selected.Kind == "manual" && vault.Load(selected).opacity == 33);
         ChooseRecovery("CloseRecovery");
-        Check("close returns to board", !backupOpen && !safeMode && !setup && search != null);
+        Check("close returns to settings", !backupOpen && !safeMode && setup && NavigationControl("OpenRecovery") != null);
+        Check("closing settings leaves a clean board",
+              GuideKey(NavigationControl("OpenSettings"), Key.Enter, Keyboard.KeyDownEvent) &&
+              !setup && search != null && NavigationControl("OpenRecovery") == null);
         cfg = new Config { initialized = true, light = true, opacity = 61, compact = true };
         NormalizeSections(cfg);
         Save();
-        OpenRecovery();
+        VisitBackups();
         cfg.opacity = 66;
         ScheduleSave();
         ChooseRecovery("RestorePoint0");
@@ -264,7 +293,7 @@ partial class Qiyu
               ReadConfig(file + ".bak").opacity == 61 && File.ReadAllText(sample) == "original");
         Pump(400);
         Check("old debounce cannot overwrite restored layout", ReadConfig(file).opacity == 33);
-        OpenRecovery();
+        VisitBackups();
         Check("history paginated after restore", !RecoveryControl("EarlierPage").IsEnabled &&
               RecoveryControl("LaterPage").IsEnabled && RecoveryControl("UndoRestore").IsEnabled);
         ChooseRecovery("LaterPage");
@@ -274,7 +303,7 @@ partial class Qiyu
         ChooseRecovery("UndoRestore");
         Check("undo restores the pre-click state", !backupOpen && cfg.light && cfg.compact && cfg.opacity == 66 &&
               cfg.pins.Count == 0 && ReadConfig(file).opacity == 66);
-        OpenRecovery();
+        VisitBackups();
         CheckRecoverySummary();
         RecoveryShot("backups-light");
         byte[] unchanged = File.ReadAllBytes(file);
@@ -317,10 +346,23 @@ partial class Qiyu
         ChooseRecovery("ResumeNormal");
         Check("explicit resume refreshes board and clears pause", !backupOpen && !safeMode && !journal.Safe &&
               search != null && cfg.opacity == 33 && cfg.light == false);
+        double oldHeight = Height;
+        Height = 565;
         Settings();
+        root.UpdateLayout();
+        var scroll = TextTree(body).OfType<ScrollViewer>().OrderByDescending(s => s.ScrollableHeight).First();
+        scroll.ScrollToVerticalOffset(92);
+        Pump(75);
+        double before = scroll.VerticalOffset;
         OpenRecovery();
-        ChooseRecovery("CloseRecovery");
-        Check("return to settings preserves navigation", setup && !backupOpen);
+        Check("Escape returns from history to settings",
+              GuideKey(RecoveryControl("CloseRecovery"), Key.Escape, Keyboard.PreviewKeyDownEvent) &&
+              setup && !backupOpen);
+        Pump(75);
+        var returned = TextTree(body).OfType<ScrollViewer>().OrderByDescending(s => s.ScrollableHeight).First();
+        Check("return to settings preserves scroll position", before > 0 && Math.Abs(before - returned.VerticalOffset) < 2);
+        Height = oldHeight;
+        LayoutBoard();
         Check("tests never modify desktop files", File.ReadAllText(sample) == "original");
         var daily = vault.List().First(x => x.When.Date == DateTime.Today && x.Kind == "daily");
         File.WriteAllText(daily.PathName, "broken");
@@ -346,17 +388,17 @@ partial class Qiyu
         Check("midnight while open creates the next daily restore point", vault.List().Count(e => e.Kind == "daily") == 2);
         for (int n = 0; n < 32; ++n)
         {
-            OpenRecovery();
+            VisitBackups();
             if (!RestoreLayout(point) || !cfg.light || cfg.autoDesk || cfg.opacity != 16 || undoRestore == null)
                 throw new InvalidOperationException("Restore loop failed at " + n);
-            OpenRecovery();
+            VisitBackups();
             ChooseRecovery("UndoRestore");
             if (cfg.opacity != 58 || cfg.light || cfg.autoDesk || ReadConfig(file).opacity != 58 ||
                 backupOpen || pendingSave || savingRecovery || activeDesk || helper != null)
                 throw new InvalidOperationException("Undo loop failed at " + n);
             if ((n + 1) % 4 == 0)
             {
-                OpenRecovery();
+                VisitBackups();
                 ChooseRecovery("EnterSafety");
                 ChooseRecovery("ResumeNormal");
                 Pump(15);

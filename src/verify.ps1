@@ -154,7 +154,7 @@ function Test-FreshTrial {
  }
  Invoke-GuideAction 'ResumeNormal'
  Require-State 'resume cannot skip initial onboarding or record an empty daily snapshot' {
-  (Get-GuideAction 'Next') -and !(Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Done') -and
+  (Get-GuideAction 'Next') -and !(Get-GuideAction 'OpenSettings') -and !(Get-GuideAction 'Done') -and
   @(Get-ChildItem -LiteralPath $vault -File -Filter '*.xml').Count -eq 0
  }
  Exit-TestProcess
@@ -171,7 +171,7 @@ function Test-FreshTrial {
  }
  Invoke-GuideAction 'Done'
  Require-State 'first trial board makes one daily backup without touching desktop icons' {
-  (Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Done') -and
+  (Get-GuideAction 'OpenSettings') -and !(Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Done') -and
   @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1 -and
   (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and
   ([xml][IO.File]::ReadAllText($layout)).Config.autoDesk -eq 'false'
@@ -179,7 +179,7 @@ function Test-FreshTrial {
  Exit-TestProcess
  Start-TestProcess
  Require-State 'finished onboarding does not repeat on clean restart' {
-  (Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Next') -and
+  (Get-GuideAction 'OpenSettings') -and !(Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'Next') -and
   @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1 -and
   (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0
  }
@@ -197,12 +197,33 @@ function Test-RecoveryFlow {
  [IO.File]::WriteAllText($seed,$sampleData)
  function Read-RunMarker {try{return [IO.File]::ReadAllText($marker)}catch{return ''}}
  function Test-NormalState {
-  if($Trial){return (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and (Get-GuideAction 'OpenRecovery')}
+  if($Trial){
+   return (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and
+          (Get-GuideAction 'OpenSettings') -and !(Get-GuideAction 'OpenRecovery')
+  }
   return !(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0
  }
  function Test-RecoveryState {
   return (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and (Get-GuideAction 'ResumeNormal') -and
-         !(Get-GuideAction 'OpenRecovery') -and (Get-GuideAction 'QuitRecovery')
+         !(Get-GuideAction 'OpenSettings') -and !(Get-GuideAction 'OpenRecovery') -and (Get-GuideAction 'QuitRecovery')
+ }
+ function Open-RecoveryFromSettings {
+  Invoke-GuideAction 'OpenSettings'
+  Require-State 'settings exposes backup action' {
+   (Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'BackupNow')
+  }
+  Invoke-GuideAction 'OpenRecovery'
+  Require-State 'backup panel opened through settings with return action' {
+   (Get-GuideAction 'BackupNow') -and (Get-GuideAction 'EnterSafety') -and
+   (Get-GuideAction 'CloseRecovery') -and (Get-GuideAction 'CloseRecovery').Current.Name -eq '返回设置'
+  }
+ }
+ function Close-RecoveryToBoard {
+  Invoke-GuideAction 'CloseRecovery'
+  Require-State 'return takes user to settings' {
+   (Get-GuideAction 'OpenSettings') -and (Get-GuideAction 'OpenRecovery') -and !(Get-GuideAction 'BackupNow')
+  }
+  Invoke-GuideAction 'OpenSettings'
  }
  function Stop-TestAbnormally {
   if($current.HasExited -or $current.Path -ne $exe -or $current.Id -ne (Get-Process -Id $current.Id).Id){
@@ -222,12 +243,11 @@ function Test-RecoveryFlow {
    ([xml][IO.File]::ReadAllText($layout)).Config.autoDesk -eq 'false' -and (Read-TestState)[2] -eq '63' -and
    [IO.File]::ReadAllText($sample) -eq $sampleData
   }
-  Invoke-GuideAction 'OpenRecovery'
-  Require-State 'trial toolbar opens recovery' {(Get-GuideAction 'BackupNow') -and (Get-GuideAction 'EnterSafety')}
+  Open-RecoveryFromSettings
   Invoke-GuideAction 'BackupNow'
   Require-State 'manual snapshot created' {@(Get-ChildItem -LiteralPath $vault -File -Filter 'manual_*.xml').Count -eq 1}
-  Invoke-GuideAction 'CloseRecovery'
-  Require-State 'trial returns to board' {Test-NormalState}
+  Close-RecoveryToBoard
+  Require-State 'trial returns to board without recovery shortcut' {Test-NormalState}
  }
  Exit-TestProcess
  Require-State 'clean shutdown disarms journal' {(Read-RunMarker) -eq 'clean|0' -and (Test-Visible $surf1)}
@@ -245,9 +265,9 @@ function Test-RecoveryFlow {
   (Test-NormalState) -and (Read-RunMarker) -eq 'running|1'
  }
  if($Trial){
-  Invoke-GuideAction 'OpenRecovery'
+  Open-RecoveryFromSettings
   Require-State 'interruption warning is accessible' {(Get-GuideAction 'RecoveryNotice')}
-  Invoke-GuideAction 'CloseRecovery'
+  Close-RecoveryToBoard
   Require-State 'warning does not block trial controls' {Test-NormalState}
  }
  Stop-TestAbnormally
@@ -280,7 +300,7 @@ function Test-RecoveryFlow {
  Invoke-GuideAction 'ResumeNormal'
  Require-State 'second explicit resume succeeds' {Test-NormalState}
  if($Trial){
-  Invoke-GuideAction 'OpenRecovery'
+  Open-RecoveryFromSettings
   Require-State 'manual safety entry is visible' {Get-GuideAction 'EnterSafety'}
   Invoke-GuideAction 'EnterSafety'
   Require-State 'safety control pauses trial without icon changes' {Test-RecoveryState}
