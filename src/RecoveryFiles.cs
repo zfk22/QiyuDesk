@@ -214,6 +214,17 @@ internal sealed class BackupVault
         return parse(bytes);
     }
 
+    // Skip missing or malformed data only. An unreadable snapshot may still be the newest
+    // valid copy. Let the caller retry before falling back, rotating, or capturing another.
+    internal Config ReadCandidate(LayoutBackup entry)
+    {
+        try { return Load(entry); }
+        catch (FileNotFoundException) { return null; }
+        catch (InvalidDataException) { return null; }
+        catch (InvalidOperationException) { return null; }
+        catch (System.Xml.XmlException) { return null; }
+    }
+
     internal bool Valid(LayoutBackup entry)
     {
         try { return Load(entry) != null; }
@@ -240,7 +251,7 @@ internal sealed class BackupVault
     internal void Daily(DateTime now, Func<byte[]> snapshot)
     {
         var daily = List().Where(x => x.Kind == "daily").ToList();
-        if (!daily.Any(x => x.When.Date == now.Date && Valid(x)))
+        if (!daily.Any(x => x.When.Date == now.Date && ReadCandidate(x) != null))
             daily.Add(Save("daily", snapshot(), now));
 
         // Prune only our intact automatic snapshots, never a user's own XML

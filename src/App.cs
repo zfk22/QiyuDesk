@@ -123,7 +123,7 @@ partial class Qiyu : Window
             checkStart = args.Contains("--verify-start");
             if (preview)
             {
-                dir = Path.Combine(Path.GetTempPath(), "QiyuPreview", Process.GetCurrentProcess().Id.ToString());
+                dir = Path.Combine(Path.GetTempPath(), "QiyuPreview", Guid.NewGuid().ToString("N"));
                 session += "Preview";
             }
             test = args.Contains("--test");
@@ -474,7 +474,7 @@ partial class Qiyu : Window
                     StartGesturePreview();
                 return;
             }
-            if (startup && !activeDesk && !safeMode)
+            if (startup && !activeDesk && !safeMode && !GuideOpen)
             {
                 HidePanel();
                 waitingForShell = cfg.autoDesk;

@@ -98,9 +98,18 @@ function Wait-QiyuCheck([string]$label,[scriptblock]$test,[int]$limit=12000) {
     } while ($timer.ElapsedMilliseconds -lt $limit)
     throw "Check failed in $testDir ($label)"
 }
+# Allow the off-screen app to replace a snapshot while the harness reads the previous one.
+function Read-QiyuSnapshot([string]$path) {
+    $file = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                          [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try {
+        $reader = [IO.StreamReader]::new($file, [Text.Encoding]::UTF8)
+        try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } finally { $file.Dispose() }
+}
 function Read-QiyuSurface {
     try {
-        $values = [IO.File]::ReadAllText($state).Split('|')
+        $values = (Read-QiyuSnapshot $state).Split('|')
         if ($values.Count -eq 3 -and [long]$values[0] -ne 0 -and [int]$values[1] -gt 0) {return $values}
     } catch {}
     return @('0','0','0')

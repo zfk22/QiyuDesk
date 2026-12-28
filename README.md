@@ -2,7 +2,7 @@
 
 把桌面文件和快捷方式放进分类栏，保留原来的文件位置和 Wallpaper Engine 动态壁纸。常用应用固定在底部，找文件时可以直接搜名字、扩展名或拼音首字母。
 
-**[下载 v1.9.1 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/QiyuDesk-1.9.1-Windows-x64.zip)**　[v1.9.0 交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
+**[下载 v1.11.0 · Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.11.0/QiyuDesk-1.11.0-Windows-x64.zip)**　[升级说明](#升级和退出)　[备份与恢复](#备份与恢复)　[v1.9.0 交互演示](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.0/QiyuDesk-1.9.0-demo.mp4)　[全部版本](https://github.com/zfk22/QiyuDesk/releases)　[更新记录](CHANGELOG.md)　[MIT](LICENSE)
 
 ![深色分区视图，六个分类栏、搜索框和底部常用栏](docs/images/desktop.png)
 
@@ -25,18 +25,48 @@
 
 ## 第一次使用
 
-1. 下载 [`QiyuDesk-1.9.1-Windows-x64.zip`](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/QiyuDesk-1.9.1-Windows-x64.zip)，将压缩包完整解压到一个长期保留的文件夹。建议放在桌面以外。
-2. 双击 `栖屿桌面.exe`，普通用户权限即可。新配置会先进入预览，可能同时看到两层图标。
-3. 点击右上角齿轮，开启「桌面模式」。栖屿会临时隐藏 Windows 原生图标，退出后恢复。请先退出其他桌面整理工具，Wallpaper Engine 可以继续运行。
+1. 下载 [Windows x64 便携版](https://github.com/zfk22/QiyuDesk/releases/download/v1.11.0/QiyuDesk-1.11.0-Windows-x64.zip)，完整解压到桌面以外的固定文件夹，用普通用户权限打开 `栖屿桌面.exe`。
+2. 看完三步引导，在最后一步选择「先预览」或「开启桌面模式」。预览时 Windows 和栖屿会同时显示同一批文件。在桌面模式下，栖屿暂时隐藏 Windows 原图标。请先退出其他桌面整理软件，Wallpaper Engine 可以继续运行。
+3. 右击任务栏右下角的黑底白雀，选「退出栖屿」结束程序并还原图标。选「恢复原桌面」则还原图标，栖屿继续在后台运行。找不到白雀时，先展开隐藏图标。
 
-开发和验证环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。程序未做数字签名。可在下载目录运行 `Get-FileHash .\QiyuDesk-1.9.1-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.9.1/SHA256SUMS.txt)中同名文件的摘要比对。
+![预览模式、桌面模式和安全退出三步引导](docs/images/first-run-1.10.0.png)
 
-想单独试用时，在解压目录打开 PowerShell，运行 `.\栖屿桌面.exe --preview`。此模式使用临时配置，仍会读取桌面项目以显示预览。
+新用户如果中途退出，下次启动会重新显示引导。已有布局的用户可在设置底部选择「使用引导」重看，当前模式不变。
+
+程序未做数字签名，实测环境为 Windows 10 22H2 x64 与 .NET Framework 4.8。下载后可用 PowerShell 运行 `Get-FileHash .\QiyuDesk-1.11.0-Windows-x64.zip -Algorithm SHA256`，与[校验文件](https://github.com/zfk22/QiyuDesk/releases/download/v1.11.0/SHA256SUMS.txt)中同名文件的摘要比对。
+
+## 备份与恢复
+
+点右上角齿轮或按 `Ctrl + ,`，在偏好设置底部选择「备份与恢复」。想试一套新布局时，先点「立即备份」。想回到原来的样子，选中对应时间的记录，点「恢复」。重新进入面板可点「撤回上次恢复」。重启后也可以从历史中选择「恢复前」的记录。
+
+<img src="docs/images/recovery-1.11.0.png" alt="备份与恢复面板，自动备份状态与三条示例布局" width="560">
+
+- **备份范围**　分类栏、位置、大小、归类规则、常用项和外观偏好。恢复保留当前桌面模式。桌面上的实际文件不包含在备份中，也不会被移动或删除。
+- **保留时间**　每天首次正常运行或跨过午夜后自动保存一次。保留最近 7 个自然日的有效自动备份，以及最近 10 份有效的恢复前副本。手动备份、首次保护、升级前的布局和程序留档单独保留。
+- **存储位置**　备份在 `%LOCALAPPDATA%\QiyuDesk\backups`。布局可能含文件名和本机路径，请勿公开上传整个配置目录。
+
+### 进不了桌面时
+
+一次未正常退出会收到提醒。连续两次未正常退出后，再次启动会进入安全模式，暂停加载分类栏、图标和桌面接管。也可从「备份与恢复」主动进入，或在解压目录打开 PowerShell，运行以下命令。
+
+```powershell
+.\栖屿桌面.exe --safe-mode
+```
+
+检查历史布局，必要时先恢复，再点「返回普通模式」。直接退出会保留暂停状态。文件被占用时，请解除占用后点「重新读取」或「刷新列表」。损坏的备份会标为不可用。
+
+<details>
+<summary>查看安全模式界面</summary>
+
+<img src="docs/images/safe-mode-1.11.0.png" alt="连续两次未正常退出后的安全模式" width="560">
+
+</details>
 
 ## 常用操作
 
 | 想做什么 | 操作 |
 | --- | --- |
+| 备份或找回布局 | `Ctrl + ,` 打开设置，选择底部的「备份与恢复」 |
 | 隐藏或唤出面板 | 在桌面模式下双击空白处 |
 | 唤起栖屿 | `Ctrl + Alt + 空格`，快捷键冲突时双击托盘图标 |
 | 切换紧凑和分区布局 | `F6` |
@@ -53,7 +83,9 @@
 
 ## 升级和退出
 
-个人配置保存在 `%LOCALAPPDATA%\QiyuDesk\layout.xml`。升级或试用旧版前，先从托盘选择「退出栖屿」，备份该目录，再把同名程序替换到原来的位置。解压到另一处不会自动覆盖旧版。若移动程序，请在设置中重新开启登录启动。
+1. 从托盘选择「退出栖屿」。请先留存旧程序和 `%LOCALAPPDATA%\QiyuDesk` 目录的副本。旧版不会自动归档自己的程序文件。
+2. 将新版 `栖屿桌面.exe` 替换到原位置，重新打开。设置中应显示 `1.11.0`。原路径不变时可以沿用登录启动项。只解压到另一处不会覆盖旧版，旧版仍在运行时通常只会唤起原窗口。
+3. 正式版沿用 `%LOCALAPPDATA%\QiyuDesk\layout.xml`。独立试用版的 `QiyuDesk-Trial` 保持分开。v1.11.0 起会保留当前程序副本，程序升级和版本回退仍需手动操作。
 
 要移除栖屿，请先关闭登录启动，从托盘退出，确认系统图标已恢复后再删除程序目录。配置可以单独保留。
 
@@ -69,6 +101,8 @@ Set-Location .\src
 
 构建脚本使用系统自带的 .NET Framework C# 编译器和 WPF。请保留 Windows 系统元数据组件（WinMetadata）。模块和测试参数见[编译说明](src/编译说明.txt)。
 
+上面的 `--preview` 使用临时配置，仍可打开桌面文件，关闭后下次使用新的临时目录。需要构建可与现有桌面同时运行、独立保存设置的试用版时，请使用 `.\build.ps1 -Trial`。不加此参数会生成使用正式配置的常规桌面构建。
+
 ### 运行测试
 
 编译完成后在 `src` 目录执行下方命令。界面测试会读取本机桌面，建议使用带有示例文件的测试账户。运行目录中的截图和日志可能包含个人文件名，请勿直接上传。
@@ -76,7 +110,7 @@ Set-Location .\src
 ```powershell
 $runDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
 $exe = (Resolve-Path .\Qiyu.exe).Path
-$process = Start-Process -FilePath $exe -ArgumentList '--test','--stress' -WorkingDirectory $runDir.FullName -PassThru -Wait
+$process = Start-Process -FilePath $exe -ArgumentList '--test','--stress' -WorkingDirectory $runDir.FullName -WindowStyle Hidden -PassThru -Wait
 $pass = Join-Path $runDir.FullName 'pass.log'
 if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $pass)) {
     throw "测试未通过，请检查 $($runDir.FullName) 下的日志"
@@ -90,11 +124,21 @@ Get-Content -LiteralPath $pass -Tail 8
 
 使用 `'--test','--tray-only'` 检查通知区的 13 档图标，覆盖 16 至 64 像素的尺寸、颜色和透明圆角。
 
+使用 `'--test','--recovery-only','--stress'` 检查备份、文件占用、恢复失败和撤回。分别执行 `.\verify.ps1 -Trial`、`.\verify.ps1 -FreshTrial`、`.\verify.ps1 -Recovery` 可以在模拟桌面中检查试用布局隔离、全新用户引导和连续异常退出。
+
+使用 `'--test','--first-run-only'` 检查首次引导、旧配置、键盘操作和重看路径。输出的 `guide-1.png`、`guide-2.png` 和 `guide-3.png` 只包含引导卡片。`verify.ps1` 还会通过 Windows UI 自动化操作隔离副本的按钮，用模拟图标层验证两种模式和退出恢复。
+
 只检查对齐辅助线时，使用 `'--test','--guides-only'`。再追加 `'--guide-long'`，可在展开和紧凑布局下各验证 1024 次吸附与取消。测试使用隔离配置，读取桌面用于构建界面。
 
 `./verify-launch.ps1` 在隔离目录中模拟安装器关闭，验证主程序、图标保护和主动退出。启动受 Windows 作业限制时遵循启动方的策略。诊断记录保存在 `%LOCALAPPDATA%\QiyuDesk\lifetime.log`。脚本升级时请以新生成的 `last-start.txt` 中的 Process 和版本号确认实际进程。
 
 ## 近期版本
+
+### [v1.11.0 · 备份与恢复](https://github.com/zfk22/QiyuDesk/releases/tag/v1.11.0)
+
+本次正式发布包含 [v1.10.0 三步引导](https://github.com/zfk22/QiyuDesk/tree/v1.10.0/src)、自动备份、异常退出检测、安全模式和恢复撤回。[更新记录](CHANGELOG.md)保留了三轮试用版本的源码和差异。
+
+[下载源码包](https://github.com/zfk22/QiyuDesk/releases/download/v1.11.0/QiyuDesk-1.11.0-source.zip) · [审查与测试记录](docs/verification-1.11.0.md) · [反馈问题](https://github.com/zfk22/QiyuDesk/issues)
 
 ### [v1.9.1 · 栖枝雀图标](https://github.com/zfk22/QiyuDesk/releases/tag/v1.9.1)
 

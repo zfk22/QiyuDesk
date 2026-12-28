@@ -762,6 +762,9 @@ partial class Qiyu
                     Check("allowed launcher can start a desktop session",
                           CanLaunchIndependently(new string[0], 0x2800) &&
                           CanLaunchIndependently(new[] { "--startup", "--verify-start" }, 0x2800));
+                    Check("allowed independent launch preserves safe mode requests",
+                          CanLaunchIndependently(new[] { "--safe-mode" }, 0x2800) &&
+                          CanLaunchIndependently(new[] { "--startup", "--safe-mode" }, 0x2800));
                     Check("regular and restricted jobs keep their policy",
                           !new uint[] { 0, 0x0800, 0x2000, 0x2808, 0x4000, 0x6000 }.Any(
                               flags => CanLaunchIndependently(new[] { "--startup" }, flags)));

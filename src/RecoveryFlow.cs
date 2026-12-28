@@ -106,7 +106,7 @@ partial class Qiyu
             cfg = new Config();
             pendingSave = recovered = false;
             profileBlocked = brokenLayout = true;
-            safetyReason = "配置文件被占用或暂时无法访问。请解除占用后重新读取。";
+            safetyReason = "布局或备份暂时无法访问。请解除占用或检查权限后重新读取。";
             PauseJournal();
         }
         if (vault == null)
@@ -156,9 +156,9 @@ partial class Qiyu
                 return;
             foreach (var entry in entries)
             {
-                Config candidate;
-                try { candidate = vault.Load(entry); }
-                catch (Exception) { continue; }
+                Config candidate = vault.ReadCandidate(entry);
+                if (candidate == null)
+                    continue;
                 // Never reconnect a historical desktop silently after losing both live files.
                 candidate.autoDesk = false;
                 PreserveDamaged();
@@ -207,6 +207,9 @@ partial class Qiyu
             Log("DailyBackup", e);
             Tell("每日备份未完成，将在 5 分钟后重试。");
         }
+        // The panel may remain open across midnight or a scheduled retry.
+        if (backupOpen)
+            LayoutBoard();
     }
 
     const string TrialCopyNote = "已复制原布局供试用。这里的修改不会写回正式版。";
@@ -259,14 +262,22 @@ partial class Qiyu
 
     void EnterSafeMode(string reason)
     {
-        if (safeMode || GuideOpen || savingRecovery || locked || closing)
+        if (safeMode || savingRecovery || locked || closing)
             return;
         FlushChanges();
         if (pendingSave)
         {
-            RecoveryFeedback("布局尚未保存，请检查磁盘权限后再试。", true);
+            const string error = "布局尚未保存，请检查磁盘权限后再试。";
+            if (GuideOpen)
+                GuideHint(error);
+            else
+                RecoveryFeedback(error, true);
             return;
         }
+        // A second process may request safety before the first-run choice is made.
+        // Dismiss only the visual, keeping guidePending intact for the next normal start.
+        guideFrame = null;
+        guidePage = null;
         PauseJournal();
         ConfigureHotkey();
         safetyReason = reason;
@@ -324,7 +335,7 @@ partial class Qiyu
 
     void OpenRecovery()
     {
-        if (!setup || managing || GuideOpen || backupOpen || safeMode || closing || savingRecovery ||
+        if (preview || !setup || managing || GuideOpen || backupOpen || safeMode || closing || savingRecovery ||
             locked || sectionDrag != null || dragItem != null)
             return;
         if (vault == null)
@@ -380,10 +391,15 @@ partial class Qiyu
         LayoutBackup previous = null;
         try
         {
-            try { replacement = vault.Load(entry); }
+            try { replacement = vault.ReadCandidate(entry); }
             catch (Exception e)
             {
                 Log("CheckBackup", e);
+                RecoveryFeedback("暂时无法读取这份备份。请解除占用或检查权限后重试。", true);
+                return false;
+            }
+            if (replacement == null)
+            {
                 RecoveryFeedback("这份备份已损坏或不再可用。当前布局未改动，请换一份。", true);
                 return false;
             }
@@ -393,6 +409,14 @@ partial class Qiyu
             replacement.initialized = true;
             var next = LayoutBytes(replacement);
             ParseConfig(next);
+            // Reject an already locked or read-only destination before creating undo records.
+            // The atomic commit below still handles a lock acquired after this check.
+            if (File.Exists(file))
+            {
+                if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0)
+                    throw new UnauthorizedAccessException("布局文件为只读");
+                using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)) { }
+            }
             if (!brokenLayout && cfg.initialized)
                 previous = vault.Save("restore", LayoutBytes(cfg), DateTime.Now);
             if (brokenLayout)
@@ -402,7 +426,7 @@ partial class Qiyu
         catch (Exception e)
         {
             Log("RestoreLayout", e);
-            RecoveryFeedback("无法安全写入备份或布局。原布局已保留，请检查磁盘空间和目录权限。", true);
+            RecoveryFeedback("无法安全写入备份或布局。原布局已保留，请检查文件占用、磁盘空间和目录权限。", true);
             return false;
         }
         finally { savingRecovery = false; }

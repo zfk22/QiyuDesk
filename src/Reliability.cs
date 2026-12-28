@@ -48,15 +48,32 @@ partial class Qiyu
     {
         return ParseConfig(RecoveryFiles.Read(path));
     }
+    static readonly HashSet<string> LayoutFields = new HashSet<string>(
+        typeof(Config).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                      .Select(field => field.Name), StringComparer.Ordinal);
+
+    // XmlSerializer accepts empty and unrelated elements as a default Config.
+    // The first Scan would then replace the last good .bak with the empty document.
+    static void RequireLayoutField(byte[] bytes, XmlReaderSettings settings)
+    {
+        using (var stream = new MemoryStream(bytes, false))
+        using (var reader = XmlReader.Create(stream, settings))
+        {
+            while (reader.Read())
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 &&
+                    reader.NamespaceURI.Length == 0 && LayoutFields.Contains(reader.LocalName))
+                    return;
+        }
+        throw new InvalidDataException("布局中没有可识别的设置");
+    }
+
     Config ParseConfig(byte[] bytes)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
                                                MaxCharactersInDocument = 4194304 };
+        RequireLayoutField(bytes, settings);
         using (var f = new MemoryStream(bytes, false)) using (var reader = XmlReader.Create(f, settings))
         {
-            reader.MoveToContent();
-            if (reader.IsEmptyElement)
-                throw new InvalidDataException("布局中没有任何设置");
             var value = (Config)xml.Deserialize(reader);
             if (value == null)
                 throw new InvalidDataException("空配置");
@@ -449,11 +466,14 @@ partial class Qiyu
     DateTime iTopCheck;
     readonly DateTime startTime = DateTime.UtcNow;
     int guardFailures;
+#if QA_ISOLATED
+    string reportedState;
+#endif
     void Tick(object sender, EventArgs args)
     {
         if (closing)
             return;
-        if (safeRequest != null && safeRequest.WaitOne(0))
+        if (safeRequest != null && !locked && !savingRecovery && safeRequest.WaitOne(0))
         {
             if (!safeMode)
                 EnterSafeMode("已按你的请求暂停普通模式。");
@@ -463,15 +483,19 @@ partial class Qiyu
         if (wake.WaitOne(0))
         {
 #if QA_ISOLATED
-            File.WriteAllText(Path.Combine(dir, "awake.txt"), "single");
+            File.WriteAllText(Path.Combine(dir, "awake-" + desktopPid + ".txt"), "single");
 #else
             Reveal();
 #endif
         }
 #if QA_ISOLATED
         CheckIsolatedArrangement();
-        File.WriteAllText(Path.Combine(dir, "state.txt"),
-                          hwnd + "|" + (helper == null ? 0 : helper.Id) + "|" + cfg.opacity);
+        string state = hwnd + "|" + (helper == null ? 0 : helper.Id) + "|" + cfg.opacity;
+        if (state != reportedState)
+        {
+            RecoveryFiles.Commit(Path.Combine(dir, "state.txt"), System.Text.Encoding.UTF8.GetBytes(state));
+            reportedState = state;
+        }
 #endif
         if (safeMode)
             return;

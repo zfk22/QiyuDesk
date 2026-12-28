@@ -39,6 +39,8 @@ qa-config/
 !docs/images/qiyu-bird.png
 !docs/images/qiyu-icons-1.9.1.png
 !docs/images/first-run-1.10.0.png
+!docs/images/recovery-1.11.0.png
+!docs/images/safe-mode-1.11.0.png
 
 # Credentials and signing keys
 .env*

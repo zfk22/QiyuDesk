@@ -117,16 +117,21 @@ partial class Qiyu
                             Child = row, Margin = new Thickness(0, 16, 0, 0) };
     }
 
-    FrameworkElement RecoveryRow(LayoutBackup entry, int index)
+    FrameworkElement RecoveryRow(LayoutBackup entry, int index, ref bool retry)
     {
         Config layout = null;
-        try { layout = vault.Load(entry); }
-        catch (Exception) { /* Preserve malformed entries for inspection, but never enable Restore. */ }
+        string unavailable = "备份缺失或校验未通过，已保留原文件";
+        try { layout = vault.ReadCandidate(entry); }
+        catch (Exception)
+        {
+            unavailable = "暂时无法读取，请解除占用或检查权限后重试";
+            retry = true;
+        }
         var row = new DockPanel { Margin = new Thickness(4, 0, 3, 0), MinHeight = 71 };
         var restore = RecoveryButton("RestorePoint" + index, layout == null ? "不可用" : "恢复",
                                      delegate { RestoreLayout(entry); });
         restore.IsEnabled = layout != null && !profileBlocked;
-        restore.ToolTip = profileBlocked ? "请先重新读取当前配置" : layout == null ? "校验失败，已阻止恢复" :
+        restore.ToolTip = profileBlocked ? "请先重新读取当前配置" : layout == null ? unavailable :
             "先保存当前布局再恢复，可撤回。桌面上的文件不变。";
         AutomationProperties.SetName(restore, entry.When.ToString("yyyy-MM-dd HH:mm:ss") +
                                               " " + entry.Label + (layout == null ? "不可用" : " 恢复"));
@@ -140,7 +145,7 @@ partial class Qiyu
         badge.Margin = new Thickness(12, 1, 0, 0);
         name.Children.Add(badge);
         details.Children.Add(name);
-        string line = layout == null ? "备份缺失或校验未通过，已保留原文件" :
+        string line = layout == null ? unavailable :
                       (layout.compact ? "紧凑" : "分区") + "  ·  " + layout.sections.Count(x => !x.removed) +
                       " 个分类栏  ·  " + layout.pins.Count + " 个常用项  ·  透明度 " + (100 - layout.opacity) + "%" +
                       (entry.Version == "0.0.0" ? "" : "  ·  v" + entry.Version);
@@ -170,19 +175,20 @@ partial class Qiyu
         }
         all.Children.Add(RecoveryHero());
         List<LayoutBackup> records;
+        bool directoryBlocked = false;
         try { records = vault.List(); }
         catch (Exception)
         {
             records = new List<LayoutBackup>();
-            recoveryMessage = "暂时无法访问备份目录，请检查本地文件夹权限。";
-            recoveryError = true;
+            directoryBlocked = true;
         }
-        string note = recoveryMessage.Length > 0 ? recoveryMessage : vaultWarning;
+        string note = directoryBlocked ? "暂时无法访问备份目录，请检查本地文件夹权限。" :
+                      recoveryMessage.Length > 0 ? recoveryMessage : vaultWarning;
         if (note == "" && !safeMode && journal != null && journal.Interrupted)
             note = "上次未正常退出。如布局有变化，可以从下方找回。";
         if (note != "")
         {
-            var tip = RecoveryText(note, 13, recoveryError || recoveryMessage == "" ? RecoveryAmber : RecoveryAccent);
+            var tip = RecoveryText(note, 13, directoryBlocked || recoveryError || recoveryMessage == "" ? RecoveryAmber : RecoveryAccent);
             tip.Margin = new Thickness(4, 11, 4, 0);
             AutomationProperties.SetLiveSetting(tip, AutomationLiveSetting.Polite);
             AutomationProperties.SetAutomationId(tip, "RecoveryNotice");
@@ -216,12 +222,13 @@ partial class Qiyu
             empty.Margin = new Thickness(4, 20, 4, 24);
             all.Children.Add(empty);
         }
+        bool retry = directoryBlocked;
         int count = 0;
         foreach (var entry in records.Skip(recoveryPage * PerPage).Take(PerPage))
         {
             if (count > 0)
                 all.Children.Add(new Border { Height = 1, Background = line });
-            all.Children.Add(RecoveryRow(entry, count++));
+            all.Children.Add(RecoveryRow(entry, count++, ref retry));
         }
         all.Children.Add(new Border { Height = 1, Background = line, Margin = new Thickness(0, 3, 0, 14) });
         var lower = new DockPanel { LastChildFill = false };
@@ -230,8 +237,18 @@ partial class Qiyu
         if (!safeMode)
             Add(lower, RecoveryButton("EnterSafety", "进入安全模式",
                 delegate { EnterSafeMode("你已手动暂停普通模式。"); }), Dock.Right);
-        else if (recoveryMessage.Length > 0 || brokenLayout)
-            Add(lower, RecoveryButton("ReloadBackups", "刷新列表", delegate { RecoveryFeedback("", false); }), Dock.Right);
+        if (!profileBlocked && (retry || (safeMode && (recoveryMessage.Length > 0 || brokenLayout))))
+            Add(lower, RecoveryButton("ReloadBackups", "刷新列表", delegate {
+                recoveryMessage = "";
+                recoveryError = false;
+                if (!safeMode && backedUpDate != DateTime.Today)
+                {
+                    nextBackupCheck = DateTime.MinValue;
+                    MaintainDailyBackup(DateTime.Now);
+                }
+                else
+                    LayoutBoard();
+            }), Dock.Right);
         all.Children.Add(lower);
         var surface = new Border { CornerRadius = new CornerRadius(28), Padding = new Thickness(26, 23, 26, 20),
                                    Background = SystemParameters.HighContrast ? SystemColors.WindowBrush :

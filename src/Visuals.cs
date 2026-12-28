@@ -891,7 +891,7 @@ partial class Qiyu
             else
                 Settings();
         }, "偏好设置 · Ctrl + ,", true, navigation: "OpenSettings"));
-        tools.Children.Add(Btn("\uE921", HidePanel, TrialWindow ? "最小化 · Esc" : "收起到托盘 · Esc", true));
+        tools.Children.Add(Btn("\uE921", HidePanel, TrialWindow || preview ? "最小化 · Esc" : "收起到托盘 · Esc", true));
         var tc = Chrome(tools, 0, 17);
         tc.Padding = new Thickness(Width >= 1190 ? 15 : 9, 0, 7, 0);
         tc.HorizontalAlignment = HorizontalAlignment.Right;
@@ -918,7 +918,7 @@ partial class Qiyu
             foot.Children.Add(status);
             if (Width > 900)
                 foot.Children.Add(
-                    T("     ·     " + (TrialWindow ? "数据与正式版分开保存" : hot ? "Ctrl + Alt + 空格   唤起" : "双击托盘唤起") +
+                    T("     ·     " + (preview ? "临时预览" : TrialWindow ? "数据与正式版分开保存" : hot ? "Ctrl + Alt + 空格   唤起" : "双击托盘唤起") +
                           (cfg.doubleBlank && mouseReady ? "     ·     双击空白处隐藏或唤出     ·     F6   布局"
                                                          : "     ·     F6   布局     ·     F8   留白"),
                       11.5, muted));

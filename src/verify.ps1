@@ -46,12 +46,21 @@ function New-TestSurface{
  [IO.File]::WriteAllText($map,$form.Handle.ToInt64().ToString())
  return $form
 }
+# Allow the off-screen app to replace a snapshot while the harness reads the previous one.
+function Read-QiyuSnapshot([string]$path) {
+    $file = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                          [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try {
+        $reader = [IO.StreamReader]::new($file, [Text.Encoding]::UTF8)
+        try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } finally { $file.Dispose() }
+}
 function Read-TestState {
- try{ $s=[IO.File]::ReadAllText($stateFile).Split('|');if($s.Count -ne 3){return @('0','0','0')};return $s }catch{return @('0','0','0')}
+ try{ $s=(Read-QiyuSnapshot $stateFile).Split('|');if($s.Count -ne 3){return @('0','0','0')};return $s }catch{return @('0','0','0')}
 }
 function Read-Arrangement {
  $result=Join-Path $qa ("arrangement-"+$current.Id+".txt")
- if(Test-Path -LiteralPath $result){return [IO.File]::ReadAllText($result)}
+ if(Test-Path -LiteralPath $result){return (Read-QiyuSnapshot $result)}
  return ''
 }
 function Start-TestProcess([switch]$Arrange,[string]$Launch='--qa'){
@@ -92,8 +101,22 @@ function Test-FirstRun {
   ([int](Read-TestState)[1] -eq 0) -and (Test-Visible $surf1)
  }
  Exit-TestProcess
- Start-TestProcess
+ Start-TestProcess -Launch '--startup'
+ Require-State 'login cannot hide pending onboarding' {
+  [QyTestHost]::IsWindowVisible([IntPtr][long](Read-TestState)[0]) -and (Get-GuideAction 'Next')
+ }
  Require-State 'interrupted onboarding reopens safely' { (Get-GuideAction 'Next') -and (Test-Visible $surf1) }
+ $earlySafe=Start-Process -FilePath $exe -ArgumentList '--safe-mode' -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
+ Require-State 'a safe launch is honored even during onboarding' {
+  $earlySafe.HasExited -and $earlySafe.ExitCode -eq 0 -and (Get-GuideAction 'ResumeNormal') -and
+  (Test-Path -LiteralPath (Join-Path $qa ("awake-"+$current.Id+".txt"))) -and
+  !(Get-GuideAction 'Next') -and (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0
+ }
+ Invoke-GuideAction 'ResumeNormal'
+ Require-State 'resuming from safety still requires the first step' {
+  (Get-GuideAction 'Next') -and !(Get-GuideAction 'Done') -and !(Get-GuideAction 'Back') -and
+  ([xml][IO.File]::ReadAllText($layout)).Config.guidePending -eq 'true' -and (Test-Visible $surf1)
+ }
  $pending=[IO.File]::ReadAllBytes($layout)
  Invoke-GuideAction 'Next'
  Require-State 'no early preview or settings shortcut on the second page' {
@@ -195,7 +218,8 @@ function Test-RecoveryFlow {
  $sampleData='<Config><initialized>true</initialized><autoDesk>true</autoDesk><compact>false</compact><opacity>63</opacity></Config>'
  $seed=if($Trial){$sample}else{$layout}
  [IO.File]::WriteAllText($seed,$sampleData)
- function Read-RunMarker {try{return [IO.File]::ReadAllText($marker)}catch{return ''}}
+ $originalHash=(Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash
+ function Read-RunMarker {try{return (Read-QiyuSnapshot $marker)}catch{return ''}}
  function Test-NormalState {
   if($Trial){
    return (Test-Visible $surf1) -and [int](Read-TestState)[1] -eq 0 -and
@@ -237,6 +261,19 @@ function Test-RecoveryFlow {
  Require-State 'first boot makes a daily backup and a program archive' {
   @(Get-ChildItem -LiteralPath $vault -File -Filter 'daily_*.xml').Count -eq 1 -and
   @(Get-ChildItem -LiteralPath $vault -File -Filter '*.exe.bak').Count -eq 1
+ }
+ Require-State 'program archive matches this build and records the running version' {
+  $version=[Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString(3)
+  $archive=Join-Path $vault ("QiyuDesk-"+$version+".exe.bak")
+  [IO.File]::ReadAllText((Join-Path $vault "version.txt")) -eq $version -and
+  (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+ }
+ if(!$Trial){
+  Require-State 'legacy profile is preserved byte for byte before first use' {
+   $saved=@(Get-ChildItem -LiteralPath $vault -File -Filter 'initial_*.xml')
+   $saved.Count -eq 1 -and (Get-FileHash -LiteralPath $saved[0].FullName -Algorithm SHA256).Hash -eq $originalHash -and
+   (Get-FileHash -LiteralPath $layout -Algorithm SHA256).Hash -eq $originalHash -and !(Get-GuideAction 'Next')
+  }
  }
  if($Trial){
   Require-State 'trial imports one copy with desktop mode disabled' {
@@ -339,7 +376,9 @@ try{
  $extra=Start-Process -FilePath $exe -ArgumentList '--startup' -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
  Require-State 'duplicate login instance exits' {$extra.HasExited -and $extra.ExitCode -eq 0}
  Invoke-TestPump 650
- Require-State 'duplicate login does not pop up existing panel' {!(Test-Path (Join-Path $qa 'awake.txt'))}
+ Require-State 'duplicate login does not pop up existing panel' {
+  !(Test-Path -LiteralPath (Join-Path $qa ("awake-"+$current.Id+".txt")))
+ }
  Exit-TestProcess
  Require-State 'login shutdown restores icon layer' {Test-Visible $surf1}
  Start-TestProcess -Arrange
@@ -347,7 +386,9 @@ try{
  $arrangement=Read-Arrangement
  Require-State 'icon layer hidden' {!(Test-Visible $surf1) -and [int](Read-TestState)[1] -gt 0}
  $second=Start-Process -FilePath $exe -WorkingDirectory $testDir -WindowStyle Hidden -PassThru
- Require-State 'duplicate exits and signals original' {$second.HasExited -and (Test-Path (Join-Path $qa 'awake.txt'))}
+ Require-State 'duplicate exits and signals original' {
+  $second.HasExited -and (Test-Path -LiteralPath (Join-Path $qa ("awake-"+$current.Id+".txt")))
+ }
  Exit-TestProcess
  Require-State 'icons restored after normal exit' {Test-Visible $surf1}
  Start-TestProcess

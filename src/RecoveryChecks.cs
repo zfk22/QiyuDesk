@@ -90,6 +90,12 @@ partial class Qiyu
         store.Daily(now.AddMinutes(1), () => { calls++; return doc; });
         Check("relaunch on same day does not resnapshot", calls == 0);
         var today = records.First(x => x.When.Date == now.Date);
+        using (var held = new FileStream(today.PathName, FileMode.Open, FileAccess.Read, FileShare.None))
+            Check("unavailable daily snapshot defers rotation without duplicates",
+                  Rejects(() => store.Daily(now.AddMinutes(2), () => { calls++; return doc; })) &&
+                  calls == 0 && store.List().Count == records.Count);
+        store.Daily(now.AddMinutes(3), () => { calls++; return doc; });
+        Check("daily retry reuses unlocked record", calls == 0 && store.Valid(today));
         File.WriteAllBytes(today.PathName, LayoutBytes(new Config { initialized = true, opacity = 90 }));
         Check("altered but valid XML rejected by digest", !store.Valid(today));
         store.Daily(now.AddMinutes(2), () => { calls++; return doc; });
@@ -261,6 +267,14 @@ partial class Qiyu
         Check("gear opens settings and exposes one backup action",
               GuideKey(NavigationControl("OpenSettings"), Key.Enter, Keyboard.KeyDownEvent) &&
               setup && NavigationControl("OpenRecovery") != null);
+        preview = true;
+        LayoutBoard();
+        OpenRecovery();
+        Check("temporary preview omits unavailable actions without changing normal preview",
+              !backupOpen && NavigationControl("OpenRecovery") == null &&
+              !TextTree(root).OfType<TextBlock>().Any(t => t.Text == "开机启动" || t.Text == "桌面模式"));
+        preview = false;
+        LayoutBoard();
         Check("keyboard activates the settings backup action",
               GuideKey(NavigationControl("OpenRecovery"), Key.Space, Keyboard.KeyDownEvent) &&
               backupOpen && (string)RecoveryControl("CloseRecovery").Content == "返回设置");
@@ -307,16 +321,46 @@ partial class Qiyu
         CheckRecoverySummary();
         RecoveryShot("backups-light");
         byte[] unchanged = File.ReadAllBytes(file);
+        using (var held = new FileStream(selected.PathName, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Check("temporarily locked snapshot reports retry instead of corruption",
+                  !RestoreLayout(selected) && recoveryMessage.Contains("占用") &&
+                  RecoveryControl("ReloadBackups").IsEnabled && File.ReadAllBytes(file).SequenceEqual(unchanged));
+        }
+        ChooseRecovery("ReloadBackups");
+        Check("unlock refresh clears the error and leaves the profile untouched",
+              RecoveryControl("ReloadBackups") == null && !recoveryError && vault.Valid(selected) &&
+              File.ReadAllBytes(file).SequenceEqual(unchanged));
         var changed = vault.Save("manual", LayoutBytes(cfg), DateTime.Now.AddMinutes(2));
         File.WriteAllText(changed.PathName, "<Config/>");
         Check("mutation between display and click refuses restore",
               !RestoreLayout(changed) && recoveryError && cfg.opacity == 66 && File.ReadAllBytes(file).SequenceEqual(unchanged));
         Check("failed integrity check disables restore action", !RecoveryControl("RestorePoint0").IsEnabled);
+        int undoCount = vault.List().Count(x => x.Kind == "restore");
         using (var occupied = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
             Check("locked current file cancels restore without mutating memory",
                   !RestoreLayout(selected) && cfg.opacity == 66 && recoveryError && !savingRecovery);
+        Check("failed restore creates no spurious undo record", vault.List().Count(x => x.Kind == "restore") == undoCount);
         Check("failed swap leaves disk unchanged and no temporary file",
               File.ReadAllBytes(file).SequenceEqual(unchanged) && !Directory.GetFiles(dir, "*.tmp").Any());
+        var dailyRecord = vault.List().First(x => x.Kind == "daily" && x.When.Date == DateTime.Today);
+        backedUpDate = DateTime.MinValue;
+        DateTime retryTime = DateTime.Today.AddHours(12);
+        using (var busy = new FileStream(dailyRecord.PathName, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            MaintainDailyBackup(retryTime);
+            root.UpdateLayout();
+            Check("open panel reports a blocked daily backup without reopening",
+                  TextTree(root).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == "今日备份待完成") &&
+                  nextBackupCheck == retryTime.AddMinutes(5));
+        }
+        MaintainDailyBackup(retryTime.AddMinutes(4));
+        Check("blocked daily backup waits for the retry interval", backedUpDate == DateTime.MinValue);
+        MaintainDailyBackup(retryTime.AddMinutes(5));
+        root.UpdateLayout();
+        Check("successful retry refreshes the open panel and preserves history",
+              TextTree(root).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == "自动备份已开启") &&
+              vault.Valid(dailyRecord) && vault.List().Count(x => x.Kind == "daily") == 3);
         var goodVault = vault;
         string blocked = Path.Combine(dir, "blocked");
         File.WriteAllText(blocked, "busy");
@@ -479,6 +523,42 @@ partial class Qiyu
               safeMode && !profileBlocked && !brokenLayout && !pendingSave && cfg.opacity == 91 &&
               File.ReadAllBytes(file).SequenceEqual(latest) && ReadConfig(file + ".bak").opacity == 48 &&
               RecoveryControl("ResumeNormal").IsEnabled && !Directory.GetFiles(dir, "*.damaged.*").Any());
+        UseRecoveryTestProfile(Path.Combine(baseDir, "empty-layout"));
+        cfg.opacity = 47;
+        Save();
+        cfg.opacity = 69;
+        Save();
+        File.WriteAllText(file, "<Config>  </Config>");
+        LoadConfig();
+        if (!cfg.initialized) Scan();
+        Check("empty element pair uses valid spare without overwriting it",
+              ReadConfig(file).opacity == 47 && ReadConfig(file + ".bak").opacity == 47);
+        Check("unrelated or nested settings cannot seed a blank profile",
+              Rejects(() => ParseConfig(Encoding.UTF8.GetBytes("<Config><unknown/></Config>"))) &&
+              Rejects(() => ParseConfig(Encoding.UTF8.GetBytes("<Config><future><opacity>80</opacity></future></Config>"))) &&
+              Rejects(() => ParseConfig(Encoding.UTF8.GetBytes("<Config><opacity xmlns='other'>80</opacity></Config>"))));
+        Check("older and extended layouts retain their recognized settings",
+              ParseConfig(Encoding.UTF8.GetBytes("<Config><extra/><opacity>42</opacity></Config>")).opacity == 42);
+        UseRecoveryTestProfile(Path.Combine(baseDir, "busy-history"));
+        cfg.opacity = 23;
+        vault.Save("daily", LayoutBytes(cfg), DateTime.Now.AddDays(-1));
+        cfg.opacity = 86;
+        var busyEntry = vault.Save("manual", LayoutBytes(cfg), DateTime.Now);
+        File.WriteAllText(file, "unreadable primary");
+        File.WriteAllText(file + ".bak", "unreadable spare");
+        using (var busy = new FileStream(busyEntry.PathName, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            PrepareProfile();
+            LayoutBoard();
+            Check("newest unavailable snapshot blocks silent fallback to a stale one",
+                  safeMode && profileBlocked && !pendingSave && RecoveryControl("RetryProfile").IsEnabled &&
+                  File.ReadAllText(file) == "unreadable primary" &&
+                  File.ReadAllText(file + ".bak") == "unreadable spare");
+        }
+        ChooseRecovery("RetryProfile");
+        Check("retry after access returns uses the newest valid snapshot and stays paused",
+              safeMode && !profileBlocked && !brokenLayout && cfg.opacity == 86 &&
+              ReadConfig(file).opacity == 86 && !cfg.autoDesk && !activeDesk);
         UseRecoveryTestProfile(Path.Combine(baseDir, "two-crashes"));
         cfg.opacity = 28;
         Save();
